@@ -8,3 +8,6 @@ geo = "0.32"
 glam = "0.33"
 serde = { version = "1", features = ["derive"] }
 symbios-shape = "0.5"
+base64 = "0.22"
+fastnbt = "2"
+flate2 = "1"
