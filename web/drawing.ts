@@ -222,12 +222,33 @@ export class Drawing {
   }
 
   private paint(start: Site, end: Site) {
-    this.update((draft) => {
-      if (this.tool === "Connection") {
-        draft.ports.push({ ...this.connection, at: end });
+    if (this.tool === "Connection") {
+      const [x, z] = end;
+      const plan = this.plan();
+      const interior = new Set(
+        plan.cells.map(([column, row]) => `${column},${row}`),
+      );
+      const wall =
+        !interior.has(end.join()) &&
+        !plan.excluded.some(([column, row]) => column === x && row === z) &&
+        [
+          [x - 1, z],
+          [x + 1, z],
+          [x, z - 1],
+          [x, z + 1],
+        ].some((neighbor) => interior.has(neighbor.join()));
+      if (!wall) {
+        element("instructions").textContent =
+          "Choose a wall cell directly outside the interior. Red cells are excluded.";
         return;
       }
+      this.update((draft) => {
+        draft.ports.push({ ...this.connection, at: end });
+      });
+      return;
+    }
 
+    this.update((draft) => {
       const source =
         this.tool === "Zone" && this.resolved.length
           ? this.resolved

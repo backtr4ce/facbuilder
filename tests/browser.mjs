@@ -179,6 +179,10 @@ try {
   page.once("dialog", (dialog) => dialog.accept());
   await save("#export", "Rail Works.nbt");
   const invalid = JSON.parse(await readFile("/tmp/Rail Works.json", "utf8"));
+  const [left, edgeZ] = invalid.plan.cells.reduce((edge, cell) =>
+    cell[0] < edge[0] ? cell : edge,
+  );
+  invalid.plan.excluded.push([left - 1, edgeZ]);
   invalid.plan.ports.push({
     at: [1000, 1000],
     kind: "Pedestrian",
@@ -187,11 +191,23 @@ try {
     sill: 0,
     sealed: false,
   });
+  const exclusionResult = page.waitForResponse((response) =>
+    response.url().endsWith("/api/design"),
+  );
   await page.locator("#file").setInputFiles({
     name: "Unplaceable connection.json",
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(invalid)),
   });
+  const withExclusion = await (await exclusionResult).json();
+  assert(
+    withExclusion.warnings.some((warning) => warning.includes("wall cell")),
+  );
+  assert(
+    !withExclusion.blocks.some(
+      ({ pos: [x, , z] }) => x === left - 1 && z === edgeZ,
+    ),
+  );
   await page.waitForFunction(() =>
     document
       .querySelector("#notice")
