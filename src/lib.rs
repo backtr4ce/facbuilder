@@ -2,6 +2,7 @@ pub mod construction;
 pub mod envelope;
 pub mod export;
 pub mod layout;
+mod openings;
 pub mod plan;
 
 mod footprint;

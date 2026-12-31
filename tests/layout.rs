@@ -141,3 +141,38 @@ fn complete_envelope_covers_the_interior_without_entering_clearance() {
     assert!(blocks.iter().any(|block| block.id.ends_with("_stairs")));
     assert!(blocks.iter().any(|block| block.id.ends_with("_slab")));
 }
+
+#[test]
+fn freight_portal_interrupts_bays_and_preserves_a_clear_approach() {
+    use facbuilder::construction::Construction;
+    use facbuilder::plan::Portal;
+
+    let catalogue = serde_json::from_str(include_str!("../public/catalogue.json")).unwrap();
+    let mut plan = workshop();
+    plan.layers.get_mut("openings").unwrap().amount = 100;
+    plan.ports.push(Portal {
+        at: Some((0, -1)),
+        kind: "Freight".into(),
+        width: 5,
+        height: 5,
+        sill: 0,
+        sealed: false,
+    });
+    let layout = design(&plan).unwrap();
+    let mut building = Construction::new(&plan, &layout, &catalogue).unwrap();
+    building.masonry();
+    let proposals = building.openings().unwrap();
+    assert_eq!(proposals[0].at, Some((0, -1)));
+    let blocks = building.finish().unwrap();
+
+    for block in &blocks {
+        let [x, y, z] = block.pos;
+        assert!(!(x.abs() <= 2 && y < 5 && matches!(z, -1 | -2)));
+    }
+    assert!(
+        blocks
+            .iter()
+            .any(|block| block.id == "createdeco:iron_window")
+    );
+    assert!(blocks.iter().any(|block| block.pos == [0, 5, -1]));
+}
