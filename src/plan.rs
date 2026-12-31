@@ -103,6 +103,8 @@ pub struct Plan {
     pub edits: Vec<crate::Block>,
     #[serde(default)]
     pub permitted: Option<BTreeSet<String>>,
+    #[serde(default)]
+    pub locked_blocks: BTreeMap<String, Vec<crate::Block>>,
 }
 
 impl Plan {
@@ -128,6 +130,13 @@ impl Plan {
             if !self.layers.contains_key(name) {
                 return Err(format!("Missing {name} settings"));
             }
+        }
+        if self
+            .locked_blocks
+            .keys()
+            .any(|name| !crate::LAYERS.contains(&name.as_str()))
+        {
+            return Err("The saved design contains an unknown locked layer.".into());
         }
         if self.clearance > 384
             || self.zones.values().any(|z| z.height > 384)

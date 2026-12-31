@@ -180,6 +180,9 @@ impl Construction<'_> {
                     let panel = if level == head - 1 { "glass" } else { "wood" };
                     self.place("openings", site, level, panel, Shape::Full);
                 } else {
+                    for (x, z) in [site, outside] {
+                        self.clear_approaches.insert([x, level, z]);
+                    }
                     self.remove(site, level);
                 }
             }

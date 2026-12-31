@@ -6,7 +6,7 @@ use crate::{Block, Position};
 use rayon::prelude::*;
 use rstar::{AABB, RTree};
 use serde::Deserialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Deserialize)]
 pub struct Catalogue {
@@ -65,9 +65,10 @@ pub struct Construction<'a> {
     pub warnings: Vec<String>,
     catalogue: &'a Catalogue,
     palette: BTreeMap<String, &'a BTreeMap<String, String>>,
-    permitted: std::collections::BTreeSet<&'a str>,
+    permitted: BTreeSet<&'a str>,
     footprint: RTree<[i64; 2]>,
     blocks: BTreeMap<Position, Block>,
+    pub(crate) clear_approaches: BTreeSet<Position>,
 }
 
 #[derive(Clone, Copy)]
@@ -158,6 +159,7 @@ impl<'a> Construction<'a> {
             permitted,
             footprint: RTree::bulk_load(points),
             blocks: BTreeMap::new(),
+            clear_approaches: BTreeSet::new(),
         })
     }
 
@@ -258,6 +260,42 @@ impl<'a> Construction<'a> {
                 block.properties = properties;
             }
         }
+    }
+
+    pub(crate) fn restore_locked_layers(&mut self) -> Result<(), String> {
+        let locked = &self.plan.locked_blocks;
+        self.blocks
+            .retain(|_, block| !locked.contains_key(&block.layer));
+
+        for (layer, snapshot) in locked {
+            let mut affected = BTreeSet::new();
+            for block in snapshot {
+                if block.layer != *layer {
+                    return Err(format!("Invalid block ownership in locked layer {layer}"));
+                }
+
+                if self.clear_approaches.contains(&block.pos) {
+                    return Err(format!(
+                        "The locked {layer} obstructs an entrance at {:?}. Move the entrance or unlock the layer.",
+                        block.pos
+                    ));
+                }
+
+                if let Some(existing) = self.blocks.insert(block.pos, block.clone()) {
+                    if locked.contains_key(&existing.layer) {
+                        return Err(format!("Locked layers overlap at {:?}", block.pos));
+                    }
+                    affected.insert(existing.layer);
+                }
+            }
+            if !affected.is_empty() {
+                self.warnings.push(format!(
+                    "Locked {layer} takes precedence over {} at shared positions.",
+                    affected.into_iter().collect::<Vec<_>>().join(", ")
+                ));
+            }
+        }
+        Ok(())
     }
 
     pub fn finish(mut self) -> Result<Vec<Block>, String> {

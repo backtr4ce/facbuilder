@@ -49,6 +49,7 @@ export interface Plan {
   palette: Record<string, string>;
   edits: Block[];
   permitted?: string[];
+  locked_blocks?: Record<string, Block[]>;
 }
 
 function layer(amount: number, enabled = true): Layer {

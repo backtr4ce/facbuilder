@@ -25,6 +25,7 @@ const redo = element<HTMLButtonElement>("redo");
 const exportButton = element<HTMLButtonElement>("export");
 let active: AbortController | undefined;
 let displayed: Design | undefined;
+let displayedPlan: Plan | undefined;
 
 function update(change: (draft: Plan) => void) {
   editor.change(change);
@@ -35,7 +36,11 @@ function controls() {
   undo.disabled = !editor.canUndo;
   redo.disabled = !editor.canRedo;
   materials(catalogue, editor.plan, update);
-  settings(editor, update);
+  settings(
+    editor,
+    update,
+    displayedPlan === editor.plan ? displayed?.blocks : undefined,
+  );
   element("alternative-position").textContent =
     `${editor.alternativeIndex + 1} / ${editor.alternativeCount}`;
   element<HTMLButtonElement>("previous-alternative").disabled =
@@ -124,6 +129,8 @@ async function refresh(fit = false) {
       fit || !displayed,
     );
     displayed = result;
+    displayedPlan = editor.plan;
+    controls();
     selection.sync(result.blocks);
     quantities(result.blocks, catalogue);
     drawing.sync(result.zones, result.ports);

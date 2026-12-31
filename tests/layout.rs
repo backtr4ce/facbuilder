@@ -35,6 +35,7 @@ fn workshop() -> Plan {
         complexity: 1,
         palette: BTreeMap::new(),
         permitted: None,
+        locked_blocks: BTreeMap::new(),
         edits: Vec::new(),
     }
 }
@@ -311,4 +312,41 @@ fn stepped_footprint_shares_one_low_roof_across_adjacent_slivers() {
             assert!(roof_at_eave.contains(&site));
         }
     }
+}
+
+#[test]
+fn locked_foundation_rejects_an_entrance_that_would_cut_through_it() {
+    use facbuilder::plan::Portal;
+
+    let mut plan = workshop();
+    let catalogue = serde_json::from_str(include_str!("../public/catalogue.json")).unwrap();
+    let before = facbuilder::generate(&plan, &catalogue).unwrap();
+    let foundation: Vec<_> = before
+        .blocks
+        .into_iter()
+        .filter(|block| block.layer == "foundation")
+        .collect();
+    plan.locked_blocks
+        .insert("foundation".into(), foundation.clone());
+    plan.ports.push(Portal {
+        at: Some((0, -1)),
+        kind: "Freight".into(),
+        width: 5,
+        height: 5,
+        sill: 0,
+        sealed: false,
+    });
+
+    let result = facbuilder::generate(&plan, &catalogue).err().unwrap();
+    assert!(result.contains("locked foundation"));
+
+    plan.ports.clear();
+    plan.layers.get_mut("foundation").unwrap().seed += 1;
+    let updated = facbuilder::generate(&plan, &catalogue).unwrap();
+    let kept: Vec<_> = updated
+        .blocks
+        .into_iter()
+        .filter(|block| block.layer == "foundation")
+        .collect();
+    assert_eq!(kept, foundation);
 }

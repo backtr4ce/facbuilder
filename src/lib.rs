@@ -24,7 +24,7 @@ pub const LAYERS: [&str; 8] = [
 ];
 pub type Position = [i32; 3];
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Block {
     pub pos: Position,
     pub id: String,
@@ -51,6 +51,7 @@ pub fn generate(plan: &plan::Plan, catalogue: &construction::Catalogue) -> Resul
     construction.roofs()?;
     construction.stacks();
     let ports = construction.openings()?;
+    construction.restore_locked_layers()?;
     let warnings = std::mem::take(&mut construction.warnings);
     let blocks = construction.finish()?;
     let zones = layout

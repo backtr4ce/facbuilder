@@ -1,6 +1,6 @@
 import { action, choice, element, integer, row, toggle } from "./controls";
 import type { Editor } from "./editor";
-import type { Plan } from "./model";
+import type { Block, Plan } from "./model";
 
 const profiles = [
   "Manufacturing",
@@ -25,7 +25,7 @@ const options: Record<string, [string, string, number]> = {
 
 type Update = (change: (plan: Plan) => void) => void;
 
-export function settings(editor: Editor, update: Update) {
+export function settings(editor: Editor, update: Update, preview?: Block[]) {
   const plan = editor.plan;
   const basic = element("settings");
   basic.replaceChildren(
@@ -128,15 +128,21 @@ export function settings(editor: Editor, update: Update) {
         }),
       );
     }
-    group.append(
-      summary,
-      fields,
-      toggle("Lock settings", layer.locked, (value) => {
-        update((draft) => {
-          draft.layers[key].locked = value;
-        });
-      }),
-    );
+    const lock = toggle("Lock blocks and settings", layer.locked, (value) => {
+      update((draft) => {
+        draft.layers[key].locked = value;
+        draft.locked_blocks ??= {};
+        if (value && preview) {
+          draft.locked_blocks[key] = preview.filter(
+            (block) => block.layer === key,
+          );
+        } else {
+          delete draft.locked_blocks[key];
+        }
+      });
+    });
+    lock.querySelector("input")!.disabled = !layer.locked && !preview;
+    group.append(summary, fields, lock);
     layers.append(group);
   }
 }
