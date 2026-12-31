@@ -110,6 +110,19 @@ try {
     await download.saveAs("/tmp/" + name);
   };
 
+  await page.locator("#roof > summary").click();
+  const roofSeed = page.locator("#roof").getByLabel("Seed", { exact: true });
+  await roofSeed.fill("12332");
+  const seededRequest = page.waitForRequest((request) =>
+    request.url().endsWith("/api/design"),
+  );
+  await roofSeed.press("Enter");
+  assert.equal(
+    (await seededRequest).postDataJSON().plan.layers.roof.seed,
+    12332,
+  );
+  await settle();
+
   await page.locator("#floor > summary").click();
   await page.locator("#floor").getByLabel("Enabled", { exact: true }).check();
   await settle();

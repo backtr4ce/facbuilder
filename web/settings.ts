@@ -1,4 +1,12 @@
-import { action, choice, element, integer, row, toggle } from "./controls";
+import {
+  action,
+  choice,
+  element,
+  field,
+  integer,
+  row,
+  toggle,
+} from "./controls";
 import type { Editor } from "./editor";
 import type { Block, Plan } from "./model";
 
@@ -24,6 +32,30 @@ const options: Record<string, [string, string, number]> = {
 };
 
 type Update = (change: (plan: Plan) => void) => void;
+
+const maxSeed = 0xffffffff;
+
+function seedField(seed: number, apply: (seed: number) => void) {
+  const input = document.createElement("input");
+  input.type = "number";
+  input.min = "0";
+  input.max = String(maxSeed);
+  input.step = "1";
+  input.required = true;
+  input.valueAsNumber = seed;
+
+  const commit = () => {
+    if (input.reportValidity()) apply(input.valueAsNumber);
+  };
+  input.onkeydown = (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      commit();
+    }
+  };
+
+  return row(field("Seed", input), action("Apply seed", commit));
+}
 
 export function settings(editor: Editor, update: Update, preview?: Block[]) {
   const plan = editor.plan;
@@ -106,18 +138,17 @@ export function settings(editor: Editor, update: Update, preview?: Block[]) {
           draft.layers[key].amount = value;
         });
       }),
-      row(
-        integer("Seed", layer.seed, 0, (value) => {
-          update((draft) => {
-            draft.layers[key].seed = value >>> 0;
-          });
-        }),
-        action("Regenerate", () => {
-          update((draft) => {
-            draft.layers[key].seed = (layer.seed + 1) >>> 0;
-          });
-        }),
-      ),
+      seedField(layer.seed, (seed) => {
+        if (seed === layer.seed) return;
+        update((draft) => {
+          draft.layers[key].seed = seed;
+        });
+      }),
+      action("Regenerate", () => {
+        update((draft) => {
+          draft.layers[key].seed = layer.seed === maxSeed ? 0 : layer.seed + 1;
+        });
+      }),
     );
     if (key === "supports") {
       fields.append(
