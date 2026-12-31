@@ -38,17 +38,19 @@ export class Editor {
     return this.history.following.length > 0;
   }
 
-  change(edit: (draft: Plan) => void, resetAlternatives = false) {
+  change(edit: (draft: Plan) => void) {
     const draft = structuredClone(this.plan);
     edit(draft);
-    if (resetAlternatives) {
-      const history = this.history;
-      this.project.alternativeIndex = 0;
-      this.project.alternatives = [];
-      this.histories.clear();
-      this.histories.set(0, history);
-    }
     this.replace(draft);
+  }
+
+  acceptConfiguration(plan: Plan) {
+    const history = this.history;
+    this.project.alternativeIndex = 0;
+    this.project.alternatives = [];
+    this.histories.clear();
+    this.histories.set(0, history);
+    this.replace(plan);
   }
 
   replace(plan: Plan) {

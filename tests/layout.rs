@@ -471,3 +471,14 @@ fn tight_chimney_placements_fall_back_and_switch_back_to_the_roof() {
             .all(|block| block.pos[1] >= plan.clearance)
     );
 }
+
+#[test]
+fn an_explicit_chimney_request_that_cannot_fit_is_rejected() {
+    let catalogue = serde_json::from_str(include_str!("../public/catalogue.json")).unwrap();
+    let mut plan = workshop();
+    plan.layers.get_mut("details").unwrap().count = Some(2);
+    plan.layers.get_mut("details").unwrap().beside = true;
+    plan.allowance = 1;
+    let error = facbuilder::generate(&plan, &catalogue).err().unwrap();
+    assert!(error.contains("Only 0 of 2 requested chimneys fit"));
+}

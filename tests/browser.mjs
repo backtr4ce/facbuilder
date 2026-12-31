@@ -12,7 +12,13 @@ try {
   });
   const errors = [];
   page.on("response", (response) => {
-    if (response.status() >= 400) errors.push(response.url());
+    if (response.status() >= 400) {
+      const request = response.request();
+      const expectedRejection =
+        request.url().endsWith("/api/design") &&
+        request.postDataJSON()?.plan?.clearance === 385;
+      if (!expectedRejection) errors.push(response.url());
+    }
   });
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
@@ -65,6 +71,19 @@ try {
     await page.locator("#alternative-position").innerText(),
     "2 / 2",
   );
+
+  const clearHeight = page.getByLabel("Clear height", { exact: true });
+  await clearHeight.fill("385");
+  await clearHeight.press("Tab");
+  await page.waitForFunction(() =>
+    document.querySelector("#notice").textContent.includes("build range"),
+  );
+  assert.equal(await clearHeight.inputValue(), "8");
+  assert.equal(
+    await page.locator("#alternative-position").innerText(),
+    "2 / 2",
+  );
+  assert(await page.locator("#export").isEnabled());
   await page.screenshot({ path: "/tmp/alternative.png" });
   await page.locator("#materials > summary").click();
   await page

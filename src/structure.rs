@@ -87,14 +87,14 @@ impl Construction<'_> {
         }
     }
 
-    pub fn stacks(&mut self) {
+    pub fn stacks(&mut self) -> Result<(), String> {
         let details = self.plan.layer("details");
         if !details.enabled {
-            return;
+            return Ok(());
         }
         let count = details.count.unwrap_or(self.plan.profile.spec().stacks);
         if count == 0 {
-            return;
+            return Ok(());
         }
 
         let (sites, compact_sites) = self.chimney_candidates(details.beside);
@@ -152,9 +152,15 @@ impl Construction<'_> {
             } else {
                 "Enable roofing and leave room for the requested stacks."
             };
+            if details.count.is_some() {
+                return Err(format!(
+                    "Only {placed} of {count} requested chimneys fit. {advice}"
+                ));
+            }
             self.warnings
                 .push(format!("Placed {placed} of {count} chimneys. {advice}"));
         }
+        Ok(())
     }
 
     fn chimney_candidates(&self, beside: bool) -> (Vec<Site>, Vec<Site>) {

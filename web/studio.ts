@@ -33,8 +33,9 @@ function update(change: (draft: Plan) => void) {
 }
 
 function configure(change: (draft: Plan) => void) {
-  editor.change(change, true);
-  void refresh();
+  const proposed = structuredClone(editor.plan);
+  change(proposed);
+  void refresh(false, proposed);
 }
 
 function controls() {
@@ -81,10 +82,11 @@ function changedLayers(previous: Design, current: Design): string[] {
   return [...changed];
 }
 
-async function refresh(fit = false) {
+async function refresh(fit = false, proposed?: Plan) {
   active?.abort();
   const task = new AbortController();
   active = task;
+  const plan = proposed ?? editor.plan;
   controls();
   drawing.sync();
 
@@ -96,17 +98,21 @@ async function refresh(fit = false) {
   stage.textContent = "Designing…";
 
   try {
-    if (!editor.plan.cells.length) {
+    if (!plan.cells.length) {
       await viewport.show([], task.signal, () => {}, false);
+      if (proposed) editor.acceptConfiguration(proposed);
       displayed = undefined;
+      displayedPlan = undefined;
+      controls();
+      drawing.sync();
       element("summary").textContent = "Draw an interior to begin";
       return;
     }
-    const result = await generate(editor.plan, task.signal);
+    const result = await generate(plan, task.signal);
     const warnings = result.warnings;
     if (displayed) {
       const changes = changedLayers(displayed, result);
-      const affected = changes.filter((key) => editor.plan.layers[key]?.locked);
+      const affected = changes.filter((key) => plan.layers[key]?.locked);
       if (affected.length) {
         warnings.push(
           `Changed dependencies affect locked settings for ${affected.join(", ")}.`,
@@ -133,6 +139,7 @@ async function refresh(fit = false) {
       },
       fit || !displayed,
     );
+    if (proposed) editor.acceptConfiguration(proposed);
     displayed = result;
     displayedPlan = editor.plan;
     controls();
@@ -144,11 +151,20 @@ async function refresh(fit = false) {
     notice.textContent = warnings.join(" ");
     exportButton.disabled = result.blocks.length === 0;
   } catch (error) {
-    if (!task.signal.aborted)
+    if (!task.signal.aborted) {
       notice.textContent =
         error instanceof Error ? error.message : String(error);
+      if (proposed) {
+        controls();
+        drawing.sync(displayed?.zones, displayed?.ports);
+      }
+    }
   } finally {
-    if (active === task) progress.hidden = true;
+    if (active === task) {
+      progress.hidden = true;
+      exportButton.disabled =
+        displayedPlan !== editor.plan || !displayed?.blocks.length;
+    }
   }
 }
 
