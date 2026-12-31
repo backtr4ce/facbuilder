@@ -75,6 +75,10 @@ fn impossible_clearance_and_wall_exclusions_explain_the_conflict() {
     assert!(design(&plan).err().unwrap().contains("clearance"));
 
     plan.zones.clear();
+    plan.excluded.insert((-9, -1));
+    let corner = design(&plan).unwrap();
+    assert!(!corner.skin.contains_key(&(-9, -1)));
+
     plan.excluded.insert((0, -1));
     assert!(design(&plan).err().unwrap().contains("exclusion"));
 }

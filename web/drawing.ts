@@ -314,6 +314,19 @@ export class Drawing {
     context.fillStyle = "#ce6b53";
     for (const [x, z] of this.plan().excluded) context.fillRect(x, z, 1, 1);
 
+    const interior = new Set(cells.map(([x, z]) => `${x},${z}`));
+    context.strokeStyle = "#6e1916";
+    context.lineWidth = 2 / scale;
+    for (const [x, z] of this.plan().excluded) {
+      const touchesInterior = [
+        [x - 1, z],
+        [x + 1, z],
+        [x, z - 1],
+        [x, z + 1],
+      ].some((neighbor) => interior.has(neighbor.join()));
+      if (touchesInterior) context.strokeRect(x + 0.1, z + 0.1, 0.8, 0.8);
+    }
+
     if (scale >= 5) {
       context.lineWidth = 1 / scale;
       context.strokeStyle = "#23333125";

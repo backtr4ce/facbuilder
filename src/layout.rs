@@ -247,7 +247,13 @@ fn exterior_walls(
                     continue;
                 }
                 if plan.excluded.contains(&q) {
-                    return Err(format!("Wall conflicts with exclusion at {q:?}"));
+                    if x != 0 && z != 0 {
+                        continue;
+                    }
+                    return Err(format!(
+                        "The exclusion at X {}, Z {} touches the interior at X {}, Z {}. Leave one cell for the wall by moving the exclusion or trimming the interior.",
+                        q.0, q.1, p.0, p.1
+                    ));
                 }
                 let old = skin.entry(q).or_insert(id);
                 if masses[old].top(q) < masses[&id].top(q) {
