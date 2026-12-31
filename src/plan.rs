@@ -99,6 +99,8 @@ pub struct Plan {
     pub complexity: u8,
     pub palette: BTreeMap<String, String>,
     pub edits: Vec<crate::Block>,
+    #[serde(default)]
+    pub permitted: Option<BTreeSet<String>>,
 }
 
 impl Plan {

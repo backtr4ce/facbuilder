@@ -20,9 +20,9 @@ ROLES = {
         "createdeco:short_red_bricks",
     ],
     "base": [
-        "architects_palette:heavy_stone_bricks",
-        "minecraft:stone_bricks",
         "dndecor:cut_stone_bricks",
+        "minecraft:stone_bricks",
+        "architects_palette:basalt_tiles",
         "create:cut_andesite_bricks",
     ],
     "roof": [
@@ -40,6 +40,7 @@ ROLES = {
         "create:industrial_iron_block",
         "minecraft:polished_blackstone",
         "minecraft:iron_block",
+        "bellsandwhistles:metro_casing",
     ],
     "wood": ["minecraft:dark_oak_planks", "minecraft:spruce_planks"],
     "grille": ["minecraft:iron_bars"],
@@ -137,6 +138,9 @@ class Resources:
             raise ValueError(f"No supported production recipe for {name}")
 
         state = json.loads(self.collect(location(name, "blockstates")))
+        plain_cube = shape == "full" and name != "minecraft:iron_bars"
+        if plain_cube and set(state.get("variants", {})) != {""}:
+            raise ValueError(f"Stateful cube {name} requires explicit placement rules")
         sample = self.collect_textures(state)
         block = {
             "shape": shape,

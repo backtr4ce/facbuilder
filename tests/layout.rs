@@ -34,6 +34,7 @@ fn workshop() -> Plan {
         ports: Vec::new(),
         complexity: 1,
         palette: BTreeMap::new(),
+        permitted: None,
         edits: Vec::new(),
     }
 }
@@ -203,4 +204,30 @@ fn changing_floor_seed_preserves_roofs_and_manual_placements() {
     assert_ne!(materials(&first, "floor"), materials(&second, "floor"));
     assert_eq!(materials(&first, "roof"), materials(&second, "roof"));
     assert_eq!(materials(&second, "manual").len(), 1);
+}
+
+#[test]
+fn edited_multipart_states_follow_neighbors_and_block_permissions() {
+    use facbuilder::Block;
+
+    let mut plan = workshop();
+    let catalogue = serde_json::from_str(include_str!("../public/catalogue.json")).unwrap();
+    plan.edits.push(Block {
+        pos: [0, 1, -1],
+        id: "minecraft:iron_bars".into(),
+        layer: "manual".into(),
+        properties: BTreeMap::new(),
+    });
+    let result = facbuilder::generate(&plan, &catalogue).unwrap();
+    let bars = result
+        .blocks
+        .iter()
+        .find(|block| block.pos == [0, 1, -1])
+        .unwrap();
+    assert_eq!(bars.properties["east"], "true");
+    assert_eq!(bars.properties["south"], "false");
+
+    plan.permitted = Some(BTreeSet::from(["minecraft:bricks".to_owned()]));
+    let rejected = facbuilder::generate(&plan, &catalogue);
+    assert!(rejected.err().unwrap().contains("permitted material"));
 }

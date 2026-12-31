@@ -18,6 +18,45 @@ pub struct Catalogue {
 #[derive(Deserialize)]
 struct Item {
     shape: String,
+    state: BlockState,
+}
+
+#[derive(Deserialize)]
+struct BlockState {
+    #[serde(default)]
+    variants: BTreeMap<String, serde_json::Value>,
+}
+
+impl Item {
+    fn validate_state(&self, block: &Block) -> Result<(), String> {
+        if block.id == "minecraft:iron_bars" {
+            // Resolved after all edits, from the four actual neighbors.
+            return Ok(());
+        }
+
+        let mut properties = block.properties.clone();
+        if self.shape != "full" {
+            if properties.remove("waterlogged").as_deref() != Some("false") {
+                return Err(format!("{} requires a dry state", block.id));
+            }
+            if properties.get("type").is_some_and(|kind| kind == "double") {
+                return Err("Double slabs require two items".into());
+            }
+        }
+
+        let key = properties
+            .iter()
+            .map(|(name, value)| format!("{name}={value}"))
+            .collect::<Vec<_>>()
+            .join(",");
+        if !self.state.variants.contains_key(&key) {
+            return Err(format!(
+                "Unsupported state for {} at {:?}",
+                block.id, block.pos
+            ));
+        }
+        Ok(())
+    }
 }
 
 pub struct Construction<'a> {
@@ -26,6 +65,7 @@ pub struct Construction<'a> {
     pub warnings: Vec<String>,
     catalogue: &'a Catalogue,
     palette: BTreeMap<String, &'a BTreeMap<String, String>>,
+    permitted: std::collections::BTreeSet<&'a str>,
     footprint: RTree<[i64; 2]>,
     blocks: BTreeMap<Position, Block>,
 }
@@ -92,6 +132,17 @@ impl<'a> Construction<'a> {
             palette.insert(role.clone(), &catalogue.families[selected]);
         }
 
+        let permitted = catalogue
+            .families
+            .iter()
+            .filter(|(family, _)| {
+                plan.permitted
+                    .as_ref()
+                    .is_none_or(|names| names.contains(*family))
+            })
+            .flat_map(|(_, shapes)| shapes.values().map(String::as_str))
+            .collect();
+
         let points = layout
             .inside
             .keys()
@@ -104,6 +155,7 @@ impl<'a> Construction<'a> {
             warnings: Vec::new(),
             catalogue,
             palette,
+            permitted,
             footprint: RTree::bulk_load(points),
             blocks: BTreeMap::new(),
         })
@@ -170,15 +222,42 @@ impl<'a> Construction<'a> {
             .blocks
             .get(&block.id)
             .ok_or_else(|| format!("Unverified material {}", block.id))?;
-        if item.shape == "slab"
-            && block
-                .properties
-                .get("type")
-                .is_some_and(|kind| kind == "double")
-        {
-            return Err("Double slabs are not single-item placements".into());
+        if !self.permitted.contains(block.id.as_str()) {
+            return Err(format!(
+                "{} is outside the permitted material list",
+                block.id
+            ));
         }
-        Ok(())
+        item.validate_state(block)
+    }
+
+    fn connect_bars(&mut self) {
+        let mut connections = Vec::new();
+        for (&[x, y, z], block) in &self.blocks {
+            if block.id != "minecraft:iron_bars" {
+                continue;
+            }
+
+            let mut properties = BTreeMap::from([("waterlogged".into(), "false".into())]);
+            for (side, (dx, dz)) in ["north", "east", "south", "west"]
+                .into_iter()
+                .zip(crate::plan::DIRECTIONS)
+            {
+                let neighbor = self
+                    .blocks
+                    .get(&[x.saturating_add(dx), y, z.saturating_add(dz)]);
+                let connects = neighbor
+                    .and_then(|other| self.catalogue.blocks.get(&other.id))
+                    .is_some_and(|item| item.shape == "full");
+                properties.insert(side.to_owned(), connects.to_string());
+            }
+            connections.push((block.pos, properties));
+        }
+        for (position, properties) in connections {
+            if let Some(block) = self.blocks.get_mut(&position) {
+                block.properties = properties;
+            }
+        }
     }
 
     pub fn finish(mut self) -> Result<Vec<Block>, String> {
@@ -192,6 +271,7 @@ impl<'a> Construction<'a> {
             }
         }
 
+        self.connect_bars();
         let mut blocks: Vec<_> = std::mem::take(&mut self.blocks).into_values().collect();
         blocks
             .par_iter()
