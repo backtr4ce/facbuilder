@@ -92,59 +92,83 @@ impl Construction<'_> {
         if !details.enabled {
             return;
         }
-        let count = self.plan.profile.spec().stacks;
-        let Some((&zone, mass)) = self.layout.masses.iter().max_by_key(|(_, mass)| {
-            i64::from(mass.high.0 - mass.low.0) * i64::from(mass.high.1 - mass.low.1)
-        }) else {
+        let count = details.count.unwrap_or(self.plan.profile.spec().stacks);
+        if count == 0 {
             return;
-        };
+        }
 
-        let length = if mass.along_x {
-            mass.high.0 - mass.low.0
-        } else {
-            mass.high.1 - mass.low.1
-        };
-        let span = if mass.along_x {
-            mass.high.1 - mass.low.1
-        } else {
-            mass.high.0 - mass.low.0
-        };
-        let available = (length - 4 - 5 * (count as i32 - 1)).max(0);
-        let first = 2 + details.sample(Decision::StackPosition, 0, 0..=available);
-        let far_side = details.sample(Decision::StackPosition, 1, 0..=1) == 1;
-        let across = if far_side { span - 2 } else { 2 };
-        for index in 0..count {
-            let along = first + index as i32 * 5;
-            let offset = if mass.along_x {
-                (along, across)
-            } else {
-                (across, along)
-            };
-            let center = step(mass.low, offset, 1);
-            let mut footprint = Vec::new();
-            for x in -1..=1 {
-                for z in -1..=1 {
-                    let site = step(center, (x, z), 1);
-                    if self.layout.inside.get(&site) == Some(&zone) {
-                        footprint.push(site);
-                    }
-                }
+        let mut sites = BTreeSet::new();
+        if details.beside {
+            for front in &self.layout.fronts {
+                sites.extend(front.wall.iter().map(|&wall| step(wall, front.outward, 3)));
             }
-            if footprint.len() != 9 {
-                self.warnings
-                    .push("A stack was omitted because its roof seat is too small.".into());
+        } else if self.plan.layer("roof").enabled {
+            sites.extend(self.layout.inside.keys().copied());
+        }
+
+        let mut sites: Vec<_> = sites.into_iter().collect();
+        sites.sort_by_key(|&site| {
+            let zone = self.layout.inside.get(&site).copied().unwrap_or_default();
+            let draw = details.sample(Decision::StackPosition, sites_key(site), 0..=i32::MAX);
+            (std::cmp::Reverse(zone == 1), draw)
+        });
+
+        let mut placed = 0;
+        let mut reserved = BTreeSet::new();
+        for center in sites {
+            if placed == count {
+                break;
+            }
+            if reserved.contains(&center) {
                 continue;
             }
-            let crown = details.sample(Decision::StackCrown, index, 0..=3);
-            let height = mass.top(center) + details.amount.max(4) + crown;
-            self.chimney(center, &footprint, height);
+
+            let footprint: Vec<_> = square(center, 1)
+                .filter_map(|site| {
+                    if details.beside {
+                        return (self.exterior(site) && !self.has_block_at(site, 0))
+                            .then_some((site, 0));
+                    }
+                    let zone = self.layout.inside.get(&site)?;
+                    if self.layout.inside.get(&center) != Some(zone) {
+                        return None;
+                    }
+                    Some((site, self.layout.masses[zone].top(site)))
+                })
+                .collect();
+            if footprint.len() != 9 {
+                continue;
+            }
+
+            let highest = footprint.iter().map(|(_, base)| *base).max().unwrap();
+            let variation = details.sample(Decision::StackCrown, placed, 0..=3);
+            let height = if details.beside {
+                self.plan.clearance + 3
+            } else {
+                highest
+            };
+            self.chimney(
+                center,
+                &footprint,
+                height + details.amount.max(4) + variation,
+            );
+            reserved.extend(square(center, 3));
+            placed += 1;
+        }
+
+        if placed < count {
+            let advice = if details.beside {
+                "Allow at least five exterior blocks and check exclusions."
+            } else {
+                "Enable roofing and leave room for each three-block stack."
+            };
+            self.warnings
+                .push(format!("Placed {placed} of {count} chimneys. {advice}"));
         }
     }
 
-    fn chimney(&mut self, center: Site, footprint: &[Site], crown: i32) {
-        for &site in footprint {
-            let mass = &self.layout.masses[&self.layout.inside[&site]];
-            let base = mass.top(site);
+    fn chimney(&mut self, center: Site, footprint: &[(Site, i32)], crown: i32) {
+        for &(site, base) in footprint {
             if site == center {
                 self.place("details", site, base, "iron", Shape::Full);
                 continue;
@@ -158,4 +182,13 @@ impl Construction<'_> {
             self.place("details", site, crown, "trim", Shape::Slab { upper: false });
         }
     }
+}
+
+fn square(center: Site, radius: i32) -> impl Iterator<Item = Site> {
+    (-radius..=radius).flat_map(move |x| (-radius..=radius).map(move |z| step(center, (x, z), 1)))
+}
+
+fn sites_key((x, z): Site) -> usize {
+    let coordinates = ((x as u32 as u64) << 32) | z as u32 as u64;
+    coordinates as usize
 }

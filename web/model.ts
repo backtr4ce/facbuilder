@@ -28,6 +28,8 @@ export interface Design {
 
 export interface Layer {
   enabled: boolean;
+  count?: number | null;
+  beside?: boolean;
   seed: number;
   amount: number;
   locked: boolean;

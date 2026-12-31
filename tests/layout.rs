@@ -14,6 +14,8 @@ fn workshop() -> Plan {
     let layers = facbuilder::LAYERS.map(|name| {
         let layer = Layer {
             enabled: true,
+            count: None,
+            beside: false,
             seed: 0,
             amount: 0,
         };
@@ -349,4 +351,29 @@ fn locked_foundation_rejects_an_entrance_that_would_cut_through_it() {
         .filter(|block| block.layer == "foundation")
         .collect();
     assert_eq!(kept, foundation);
+}
+
+#[test]
+fn two_detached_stacks_fit_within_the_configured_exterior_allowance() {
+    let catalogue = serde_json::from_str(include_str!("../public/catalogue.json")).unwrap();
+    let mut plan = workshop();
+    let details = plan.layers.get_mut("details").unwrap();
+    details.count = Some(2);
+    details.beside = true;
+    plan.allowance = 5;
+
+    let layout = design(&plan).unwrap();
+    let result = facbuilder::generate(&plan, &catalogue).unwrap();
+    assert!(result.warnings.is_empty());
+    let bases: Vec<_> = result
+        .blocks
+        .iter()
+        .filter(|block| block.layer == "details" && block.pos[1] == 0)
+        .collect();
+    assert_eq!(bases.len(), 18);
+    for block in bases {
+        let [x, _, z] = block.pos;
+        assert!(!layout.inside.contains_key(&(x, z)));
+        assert!(!layout.skin.contains_key(&(x, z)));
+    }
 }

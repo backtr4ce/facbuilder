@@ -65,6 +65,10 @@ impl Profile {
 #[derive(Serialize, Deserialize)]
 pub struct Layer {
     pub enabled: bool,
+    #[serde(default)]
+    pub count: Option<usize>,
+    #[serde(default)]
+    pub beside: bool,
     pub seed: u32,
     pub amount: i32,
 }

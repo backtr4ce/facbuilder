@@ -177,6 +177,10 @@ impl<'a> Construction<'a> {
             .is_some()
     }
 
+    pub(crate) fn has_block_at(&self, (x, z): Site, height: i32) -> bool {
+        self.blocks.contains_key(&[x, height, z])
+    }
+
     pub fn exterior(&self, site: Site) -> bool {
         !self.layout.inside.contains_key(&site)
             && !self.layout.skin.contains_key(&site)

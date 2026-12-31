@@ -150,6 +150,30 @@ export function settings(editor: Editor, update: Update, preview?: Block[]) {
         });
       }),
     );
+    if (key === "details") {
+      fields.append(
+        integer(
+          "Chimney count (0 uses profile)",
+          layer.count ?? 0,
+          0,
+          (count) => {
+            update((draft) => {
+              draft.layers.details.count = count || null;
+            });
+          },
+        ),
+        choice(
+          "Chimney placement",
+          ["On roof", "Beside building"],
+          layer.beside ? "Beside building" : "On roof",
+          (value) => {
+            update((draft) => {
+              draft.layers.details.beside = value === "Beside building";
+            });
+          },
+        ),
+      );
+    }
     if (key === "supports") {
       fields.append(
         toggle("Allow columns inside", plan.columns, (enabled) => {
