@@ -228,7 +228,19 @@ redo.onclick = () => {
   editor.redo();
   void refresh();
 };
+const projectMenu = element<HTMLDetailsElement>("project-menu");
+document.addEventListener("pointerdown", (event) => {
+  if (!projectMenu.contains(event.target as Node)) projectMenu.open = false;
+});
+projectMenu.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    projectMenu.open = false;
+    projectMenu.querySelector("summary")?.focus();
+  }
+});
+
 element("save").onclick = () => {
+  projectMenu.open = false;
   const data = JSON.stringify(editor.project, null, 2);
   saveFile(
     filename.value + ".json",
@@ -249,6 +261,7 @@ const codeDialog = element<HTMLDialogElement>("design-code-dialog");
 const codeText = element<HTMLTextAreaElement>("design-code-text");
 const codeMessage = element("design-code-message");
 element("design-code").onclick = () => {
+  projectMenu.open = false;
   const bytes = new TextEncoder().encode(JSON.stringify(editor.project));
   const chunks: string[] = [];
   for (let offset = 0; offset < bytes.length; offset += 8192) {
@@ -289,7 +302,10 @@ element("open-code").onclick = async () => {
     codeMessage.textContent = `Could not open this design code. ${detail}`;
   }
 };
-element("open").onclick = () => file.click();
+element("open").onclick = () => {
+  projectMenu.open = false;
+  file.click();
+};
 file.onchange = async () => {
   const source = file.files?.[0];
   if (!source) return;

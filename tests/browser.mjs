@@ -170,7 +170,9 @@ try {
   await page.screenshot({ path: "/tmp/detached.png" });
 
   await page.locator("#name").fill("Rail Works");
+  await page.locator("#project-menu summary").click();
   await save("#save", "Rail Works.json");
+  await page.locator("#project-menu summary").click();
   await page.locator("#design-code").click();
   const code = await page.locator("#design-code-text").inputValue();
   assert.deepEqual(

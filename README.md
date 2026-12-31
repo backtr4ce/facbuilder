@@ -44,8 +44,8 @@ from the repository to serve the generated files in `public`.
 ## Inspect, edit and export
 
 Click a visible block to edit it. Shift-click a second block to select the
-bounding box. **Lift roof** and **Slice** only change what's visible. **Save**
-downloads an editable JSON project with its alternatives. **Open** loads it.
+bounding box. **Lift roof** and **Slice** only change what's visible. **Project → Save project**
+downloads an editable JSON project with its alternatives. **Project → Open project** loads it.
 
 Give the structure a name and select **Export .nbt**. Put the downloaded file
 in the instance's `schematics` directory and use Create's Schematic Table.
@@ -87,7 +87,7 @@ Run Foundry, then connect a Streamable HTTP MCP client to
 - `export_schematic` returns the requested filename and Base64 NBT bytes.
   Decode the bytes to that filename, or use the editor's regular NBT download.
 
-Choose **Design code** in Foundry and paste the code to open it. **Copy code**
+Choose **Project → Design code** in Foundry and paste the code to open it. **Copy code**
 shares the current editable project, including alternatives and manual edits.
 Both the editor and MCP accept standard Base64 containing UTF-8 project JSON
 or gzip-compressed project JSON. For very large plans, use the editor's JSON

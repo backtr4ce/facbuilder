@@ -90,6 +90,7 @@ try {
     .locator("#summary")
     .getByText(/blocks/)
     .waitFor();
+  await page.locator("#project-menu summary").click();
   await page.locator("#design-code").click();
   await page.locator("#design-code-text").fill(code);
   await page.locator("#open-code").click();

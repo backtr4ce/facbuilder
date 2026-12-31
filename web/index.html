@@ -18,10 +18,15 @@
       <span class="grow"></span>
       <button id="undo">Undo</button>
       <button id="redo">Redo</button>
-      <button id="open">Open</button>
+      <details id="project-menu">
+        <summary>Project <span aria-hidden="true">⋯</span></summary>
+        <div class="project-actions">
+          <button id="open">Open project</button>
+          <button id="save">Save project</button>
+          <button id="design-code">Design code</button>
+        </div>
+      </details>
       <input hidden type="file" id="file" accept=".json" />
-      <button id="save">Save</button>
-      <button id="design-code">Design code</button>
       <button id="mode">Draw plan</button>
       <button id="fit">Fit view</button>
       <button id="export" class="primary">Export .nbt</button>
