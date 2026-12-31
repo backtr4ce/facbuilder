@@ -108,21 +108,9 @@ impl Construction<'_> {
                     continue;
                 }
                 let panel = &front.wall[bay.start + 1..end];
-                if panel.iter().any(|site| reserved.contains(site)) {
-                    continue;
-                }
-                let preferred = match self.plan.profile {
-                    Profile::Warehouse | Profile::Refinery => 2,
-                    Profile::Railway | Profile::Sawmill => 5,
-                    _ => 3,
-                };
-                let variation = settings.sample(Decision::OpeningWidth, front.zone, -1..=1);
-                let width = panel.len().min((preferred + variation).max(2) as usize);
-                let offset = (panel.len() - width) / 2;
-                let window = &panel[offset..offset + width];
-                self.window(front, window, sill, height);
-                if eave - sill - height >= 6 {
-                    self.window(front, window, eave - 4, 2);
+                let free_spans = panel.split(|site| reserved.contains(site));
+                for span in free_spans.filter(|span| !span.is_empty()) {
+                    self.glaze_panel(front, span, sill, height, eave);
                 }
             }
         }
@@ -133,6 +121,23 @@ impl Construction<'_> {
             proposals.push(entrance.request);
         }
         Ok(proposals)
+    }
+
+    fn glaze_panel(&mut self, front: &Front, panel: &[Site], sill: i32, height: i32, eave: i32) {
+        let preferred = match self.plan.profile {
+            Profile::Warehouse | Profile::Refinery => 2,
+            Profile::Railway | Profile::Sawmill => 5,
+            _ => 3,
+        };
+        let settings = self.plan.layer("openings");
+        let variation = settings.sample(Decision::OpeningWidth, front.zone, -1..=1);
+        let width = panel.len().min((preferred + variation).max(2) as usize);
+        let offset = (panel.len() - width) / 2;
+        let window = &panel[offset..offset + width];
+        self.window(front, window, sill, height);
+        if eave - sill - height >= 6 {
+            self.window(front, window, eave - 4, height.min(2));
+        }
     }
 
     fn window(&mut self, front: &Front, window: &[Site], sill: i32, height: i32) {
