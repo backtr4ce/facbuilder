@@ -38,7 +38,12 @@ export class Selection {
 
   sync(blocks: Block[]) {
     this.blocks = blocks;
-    if (this.first) this.panel();
+    if (!this.first || !this.last) return;
+    const current = blocks.find((block) =>
+      block.pos.every((coordinate, axis) => coordinate === this.last![axis]),
+    );
+    if (current) this.selected = current;
+    this.panel();
   }
 
   reset() {
@@ -154,11 +159,20 @@ export class Selection {
         action("Close", () => this.reset()),
       ),
       this.selected.id + " · " + this.selected.layer,
-      choice("Block", options, this.material, (material) => {
+      choice("Replacement material", options, this.material, (material) => {
         this.material = material;
         this.panel();
       }),
     );
+
+    const apply = action("Apply replacement", () =>
+      this.replace(this.material),
+    );
+    apply.className = "primary";
+    apply.disabled = selected.length === 0;
+    const hint = document.createElement("p");
+    hint.textContent =
+      "Apply the replacement to the selected blocks, or add the material to the adjacent cell.";
 
     const shape = this.catalogue.blocks[this.material].shape;
     if (shape === "stairs") {
@@ -185,8 +199,9 @@ export class Selection {
         this.matchingOnly = value;
         this.panel();
       }),
+      hint,
       row(
-        action("Replace", () => this.replace(this.material)),
+        apply,
         action("Remove", () => this.replace("")),
       ),
       row(

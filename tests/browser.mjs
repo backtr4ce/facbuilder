@@ -89,8 +89,19 @@ try {
     .locator("select")
     .first()
     .selectOption("minecraft:iron_block");
-  await inspector.getByText("Replace", { exact: true }).click();
+  const replacement = page.waitForResponse((response) =>
+    response.url().endsWith("/api/design"),
+  );
+  await inspector.getByText("Apply replacement", { exact: true }).click();
+  const edited = await (await replacement).json();
+  assert(
+    edited.blocks.some(
+      (block) =>
+        block.layer === "manual" && block.id === "minecraft:iron_block",
+    ),
+  );
   await settle();
+  assert.match(await inspector.innerText(), /minecraft:iron_block · manual/);
   await inspector.getByText("Close", { exact: true }).click();
   await page.locator("#undo").click();
   await settle();
