@@ -160,6 +160,22 @@ try {
 
   await page.locator("#name").fill("Rail Works");
   await save("#save", "Rail Works.json");
+  await page.locator("#design-code").click();
+  const code = await page.locator("#design-code-text").inputValue();
+  assert.deepEqual(
+    JSON.parse(Buffer.from(code, "base64").toString("utf8")),
+    JSON.parse(await readFile("/tmp/Rail Works.json", "utf8")),
+  );
+  await page.locator("#design-code-text").fill("invalid%");
+  await page.locator("#open-code").click();
+  assert.match(
+    await page.locator("#design-code-message").innerText(),
+    /Could not open/,
+  );
+  await page.locator("#design-code-text").fill(code);
+  await page.locator("#open-code").click();
+  await page.locator("#design-code-dialog").waitFor({ state: "hidden" });
+  await settle();
   const next = await designAfter("#next-alternative");
   assert.deepEqual(floor(locked), floor(next));
   const restored = page.waitForResponse((response) =>

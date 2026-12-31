@@ -21,6 +21,7 @@
       <button id="open">Open</button>
       <input hidden type="file" id="file" accept=".json" />
       <button id="save">Save</button>
+      <button id="design-code">Design code</button>
       <button id="mode">Draw plan</button>
       <button id="fit">Fit view</button>
       <button id="export" class="primary">Export .nbt</button>
@@ -94,5 +95,18 @@
         </div>
       </section>
     </main>
+    <dialog id="design-code-dialog">
+      <h2>Design code</h2>
+      <label>
+        Copy this Base64 code or paste one to open an editable design.
+        <textarea id="design-code-text" rows="8" spellcheck="false"></textarea>
+      </label>
+      <p id="design-code-message" role="status"></p>
+      <div class="row">
+        <button id="copy-code">Copy code</button>
+        <button id="open-code" class="primary">Open code</button>
+        <form method="dialog"><button>Close</button></form>
+      </div>
+    </dialog>
   </body>
 </html>

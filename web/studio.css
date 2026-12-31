@@ -284,3 +284,24 @@ input[type="range"] {
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
+
+#design-code-dialog {
+  margin: auto;
+  width: min(560px, 94vw);
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fffdf8;
+}
+
+#design-code-dialog::backdrop {
+  background: #23333180;
+}
+
+#design-code-text {
+  resize: vertical;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-family: monospace;
+}

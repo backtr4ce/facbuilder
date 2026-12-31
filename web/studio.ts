@@ -1,7 +1,7 @@
 import { element, saveFile } from "./controls";
 import { materials, quantities, type Catalogue } from "./materials";
 import { Drawing } from "./drawing";
-import { Editor } from "./editor";
+import { Editor, type Project } from "./editor";
 import { generate, type Design, type Plan } from "./model";
 import { settings } from "./settings";
 import { Selection } from "./selection";
@@ -235,17 +235,62 @@ element("save").onclick = () => {
     new Blob([data], { type: "application/json" }),
   );
 };
+async function openProject(project: Project, name?: string) {
+  if (project.plan?.cells?.length) {
+    await generate(project.plan, new AbortController().signal);
+  }
+  editor.open(project);
+  selection.reset();
+  if (name) filename.value = name;
+  await refresh(true);
+}
+
+const codeDialog = element<HTMLDialogElement>("design-code-dialog");
+const codeText = element<HTMLTextAreaElement>("design-code-text");
+const codeMessage = element("design-code-message");
+element("design-code").onclick = () => {
+  const bytes = new TextEncoder().encode(JSON.stringify(editor.project));
+  const chunks: string[] = [];
+  for (let offset = 0; offset < bytes.length; offset += 8192) {
+    chunks.push(String.fromCharCode(...bytes.subarray(offset, offset + 8192)));
+  }
+  codeText.value = btoa(chunks.join(""));
+  codeMessage.textContent = "";
+  codeDialog.showModal();
+  codeText.select();
+};
+element("copy-code").onclick = async () => {
+  codeText.select();
+  try {
+    await navigator.clipboard.writeText(codeText.value);
+    codeMessage.textContent = "Copied.";
+  } catch {
+    codeMessage.textContent =
+      "The code is selected. Use your keyboard to copy it.";
+  }
+};
+element("open-code").onclick = async () => {
+  try {
+    const bytes = Uint8Array.from(atob(codeText.value), (character) =>
+      character.charCodeAt(0),
+    );
+    const json = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    await openProject(JSON.parse(json));
+    codeDialog.close();
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    codeMessage.textContent = `Could not open this design code. ${detail}`;
+  }
+};
 element("open").onclick = () => file.click();
 file.onchange = async () => {
   const source = file.files?.[0];
   if (!source) return;
   try {
-    const project = JSON.parse(await source.text());
-    await generate(project.plan, new AbortController().signal);
-    selection.reset();
-    editor.open(project);
-    filename.value = source.name.replace(/\.json$/i, "");
-    await refresh(true);
+    await openProject(
+      JSON.parse(await source.text()),
+      source.name.replace(/\.json$/i, ""),
+    );
   } catch (error) {
     notice.textContent = error instanceof Error ? error.message : String(error);
   } finally {
