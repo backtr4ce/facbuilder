@@ -1,0 +1,211 @@
+//! Resolve architectural components into a single, validated block per coordinate.
+
+use crate::layout::Layout;
+use crate::plan::{Plan, Site};
+use crate::{Block, Position};
+use rayon::prelude::*;
+use rstar::{AABB, RTree};
+use serde::Deserialize;
+use std::collections::BTreeMap;
+
+#[derive(Deserialize)]
+pub struct Catalogue {
+    roles: BTreeMap<String, Vec<String>>,
+    families: BTreeMap<String, BTreeMap<String, String>>,
+    blocks: BTreeMap<String, Item>,
+}
+
+#[derive(Deserialize)]
+struct Item {
+    shape: String,
+}
+
+pub struct Construction<'a> {
+    pub plan: &'a Plan,
+    pub layout: &'a Layout,
+    pub warnings: Vec<String>,
+    catalogue: &'a Catalogue,
+    palette: BTreeMap<String, &'a BTreeMap<String, String>>,
+    footprint: RTree<[i64; 2]>,
+    blocks: BTreeMap<Position, Block>,
+}
+
+#[derive(Clone, Copy)]
+pub enum Shape {
+    Full,
+    Slab { upper: bool },
+    Stair { facing: Site, inverted: bool },
+}
+
+impl Shape {
+    fn variant(self) -> &'static str {
+        match self {
+            Self::Full => "full",
+            Self::Slab { .. } => "slab",
+            Self::Stair { .. } => "stairs",
+        }
+    }
+
+    fn properties(self) -> BTreeMap<String, String> {
+        let mut properties = BTreeMap::new();
+        if matches!(self, Self::Full) {
+            return properties;
+        }
+
+        properties.insert("waterlogged".into(), "false".into());
+        match self {
+            Self::Slab { upper } => {
+                let half = if upper { "top" } else { "bottom" };
+                properties.insert("type".into(), half.into());
+            }
+            Self::Stair { facing, inverted } => {
+                let direction = match facing {
+                    (1, 0) => "east",
+                    (-1, 0) => "west",
+                    (0, 1) => "south",
+                    (0, -1) => "north",
+                    _ => unreachable!("stairs must face a cardinal direction"),
+                };
+                let half = if inverted { "top" } else { "bottom" };
+                properties.insert("half".into(), half.into());
+                properties.insert("facing".into(), direction.into());
+                properties.insert("shape".into(), "straight".into());
+            }
+            Self::Full => unreachable!(),
+        }
+        properties
+    }
+}
+
+impl<'a> Construction<'a> {
+    pub fn new(
+        plan: &'a Plan,
+        layout: &'a Layout,
+        catalogue: &'a Catalogue,
+    ) -> Result<Self, String> {
+        let mut palette = BTreeMap::new();
+        for (role, choices) in &catalogue.roles {
+            let selected = plan.palette.get(role).unwrap_or(&choices[0]);
+            if !choices.contains(selected) {
+                return Err(format!("{selected} cannot be used for {role}"));
+            }
+            palette.insert(role.clone(), &catalogue.families[selected]);
+        }
+
+        let points = layout
+            .inside
+            .keys()
+            .map(|&(x, z)| [i64::from(x), i64::from(z)])
+            .collect();
+
+        Ok(Self {
+            plan,
+            layout,
+            warnings: Vec::new(),
+            catalogue,
+            palette,
+            footprint: RTree::bulk_load(points),
+            blocks: BTreeMap::new(),
+        })
+    }
+
+    fn permitted(&self, site: Site) -> bool {
+        if self.plan.excluded.contains(&site) {
+            return false;
+        }
+        let [x, z] = [i64::from(site.0), i64::from(site.1)];
+        let margin = i64::from(self.plan.allowance) + i64::from(self.plan.expand);
+        let neighborhood = AABB::from_corners([x - margin, z - margin], [x + margin, z + margin]);
+
+        self.footprint
+            .locate_in_envelope(&neighborhood)
+            .next()
+            .is_some()
+    }
+
+    pub fn exterior(&self, site: Site) -> bool {
+        !self.layout.inside.contains_key(&site)
+            && !self.layout.skin.contains_key(&site)
+            && self.permitted(site)
+    }
+
+    pub fn place(&mut self, layer: &str, site: Site, height: i32, role: &str, shape: Shape) {
+        if !self.plan.layer(layer).enabled {
+            return;
+        }
+        let pos = [site.0, height, site.1];
+        let block = Block {
+            pos,
+            id: self.palette[role][shape.variant()].clone(),
+            properties: shape.properties(),
+            layer: layer.to_owned(),
+        };
+        self.blocks.insert(pos, block);
+    }
+
+    pub fn remove(&mut self, site: Site, height: i32) {
+        self.blocks.remove(&[site.0, height, site.1]);
+    }
+
+    fn check_block(&self, block: &Block) -> Result<(), String> {
+        let [x, y, z] = block.pos;
+        let site = (x, z);
+        if !self.permitted(site) {
+            return Err(format!("Outside allowance or in exclusion at {x}, {z}"));
+        }
+
+        let column = self.plan.columns && block.layer == "supports";
+        if self.layout.inside.contains_key(&site)
+            && (0..self.plan.clearance).contains(&y)
+            && !column
+        {
+            return Err(format!(
+                "{} obstructs clearance at {x}, {y}, {z}",
+                block.layer
+            ));
+        }
+
+        let item = self
+            .catalogue
+            .blocks
+            .get(&block.id)
+            .ok_or_else(|| format!("Unverified material {}", block.id))?;
+        if item.shape == "slab"
+            && block
+                .properties
+                .get("type")
+                .is_some_and(|kind| kind == "double")
+        {
+            return Err("Double slabs are not single-item placements".into());
+        }
+        Ok(())
+    }
+
+    pub fn finish(mut self) -> Result<Vec<Block>, String> {
+        for edit in &self.plan.edits {
+            if edit.id.is_empty() {
+                self.blocks.remove(&edit.pos);
+            } else {
+                let mut block = edit.clone();
+                block.layer = "manual".to_owned();
+                self.blocks.insert(block.pos, block);
+            }
+        }
+
+        let mut blocks: Vec<_> = std::mem::take(&mut self.blocks).into_values().collect();
+        blocks
+            .par_iter()
+            .try_for_each(|block| self.check_block(block))?;
+        blocks.sort_unstable_by_key(|block| {
+            let [x, y, z] = block.pos;
+            (y, z, x)
+        });
+
+        if let (Some(bottom), Some(top)) = (blocks.first(), blocks.last())
+            && i64::from(top.pos[1]) - i64::from(bottom.pos[1]) >= 384
+        {
+            return Err("Structure exceeds the 384-block Overworld build range".into());
+        }
+        Ok(blocks)
+    }
+}

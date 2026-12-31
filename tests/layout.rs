@@ -74,3 +74,45 @@ fn impossible_clearance_and_wall_exclusions_explain_the_conflict() {
     plan.excluded.insert((0, -1));
     assert!(design(&plan).err().unwrap().contains("exclusion"));
 }
+
+#[test]
+fn placement_checks_the_final_result_after_manual_edits() {
+    use facbuilder::Block;
+    use facbuilder::construction::{Construction, Shape};
+
+    let catalogue = serde_json::from_str(include_str!("../public/catalogue.json")).unwrap();
+    let mut plan = workshop();
+    let layout = design(&plan).unwrap();
+    let mut building = Construction::new(&plan, &layout, &catalogue).unwrap();
+
+    building.place(
+        "roof",
+        (0, 0),
+        plan.clearance,
+        "roof",
+        Shape::Stair {
+            facing: (1, 0),
+            inverted: false,
+        },
+    );
+    let blocks = building.finish().unwrap();
+    assert_eq!(blocks[0].id, "minecraft:deepslate_tile_stairs");
+    assert_eq!(blocks[0].properties["facing"], "east");
+
+    plan.edits.push(Block {
+        pos: [0, 2, 0],
+        id: "minecraft:bricks".into(),
+        properties: BTreeMap::new(),
+        layer: "manual".into(),
+    });
+    let building = Construction::new(&plan, &layout, &catalogue).unwrap();
+    assert!(building.finish().unwrap_err().contains("clearance"));
+
+    plan.edits[0].pos = [12, 2, 0];
+    let strict = Construction::new(&plan, &layout, &catalogue).unwrap();
+    assert!(strict.finish().unwrap_err().contains("allowance"));
+
+    plan.expand = true;
+    let expanded = Construction::new(&plan, &layout, &catalogue).unwrap();
+    assert_eq!(expanded.finish().unwrap().len(), 1);
+}
