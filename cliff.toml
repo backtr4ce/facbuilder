@@ -33,21 +33,18 @@ filter_unconventional = false
 split_commits = false
 filter_commits = true
 
-commit_preprocessors = [
-    { pattern = '\\r', replace = "" },
-]
+commit_preprocessors = [{ pattern = '\\r', replace = "" }]
 
 commit_parsers = [
-    { message = "^changelog:", skip = true },
-    { message = "^ci:", skip = true },
-    { message = "^chore:", skip = true },
-    { message = "^test:", skip = true },
-    { message = "^build:", skip = true },
+  { message = "^changelog:", skip = true },
+  { message = "^ci:", skip = true },
+  { message = "^chore:", skip = true },
+  { message = "^test:", skip = true },
+  { message = "^build:", skip = true },
 
-    { message = "^([^:]+):\\s+", group = "$1" },
+  { message = "^([^:]+):\\s+", group = "$1" },
 ]
 
 tag_pattern = "^v?[0-9]+\\.[0-9]+\\.[0-9]+.*$"
 topo_order = false
 sort_commits = "oldest"
-

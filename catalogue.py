@@ -5,7 +5,7 @@ import json
 import os
 from collections import defaultdict
 from pathlib import Path
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZIP_DEFLATED, ZipFile
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -130,11 +130,11 @@ def classify(image):
         )
         @ lms
     )
-    return dict(
-        oklab=lab.round(4).tolist(),
-        tone="dark" if lab[0] < 0.5 else "light" if lab[0] > 0.72 else "mid",
-        neutral=bool(np.linalg.norm(lab[1:]) < 0.04),
-    )
+    return {
+        "oklab": lab.round(4).tolist(),
+        "tone": "dark" if lab[0] < 0.5 else "light" if lab[0] > 0.72 else "mid",
+        "neutral": bool(np.linalg.norm(lab[1:]) < 0.04),
+    }
 
 
 blocks = {}
@@ -187,13 +187,13 @@ for root in ("Create", "CreateDeco", "CreateDesignNDecor"):
             for word in ("WindowBlock", "Schematicannon", "BrickBlock")
         )
     ]
-catalogue = dict(
-    roles=roles,
-    families=families,
-    blocks=blocks,
-    tags=used_tags,
-    jars=[jar.name for jar in jars],
-    sources=sources,
-)
+catalogue = {
+    "roles": roles,
+    "families": families,
+    "blocks": blocks,
+    "tags": used_tags,
+    "jars": [jar.name for jar in jars],
+    "sources": sources,
+}
 (output / "catalogue.json").write_text(json.dumps(catalogue, indent=2))
 print(len(blocks), "verified block items")
