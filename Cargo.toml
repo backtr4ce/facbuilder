@@ -4,13 +4,13 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-geo = "0.32"
-glam = "0.33"
-serde = { version = "1", features = ["derive"] }
-symbios-shape = "0.5"
-base64 = "0.22"
-fastnbt = "2"
-flate2 = "1"
-rayon = "1"
-rstar = "0.12"
-serde_json = "1"
+geo = "0.34.0"
+glam = "0.34.4"
+serde = { version = "1.0.230", features = ["derive"] }
+symbios-shape = "0.5.2"
+base64 = "0.23.1"
+fastnbt = "2.7.1"
+flate2 = "1.2.0"
+rayon = "1.12.0"
+rstar = "0.14.0"
+serde_json = "1.0.158"

@@ -12,5 +12,5 @@
     "prettier": "3.10.3"
   },
   "private": true,
-  "packageManager": "npm@11.9.0"
+  "packageManager": "npm@12.2.3"
 }

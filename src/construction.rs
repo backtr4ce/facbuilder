@@ -118,7 +118,7 @@ impl<'a> Construction<'a> {
         let neighborhood = AABB::from_corners([x - margin, z - margin], [x + margin, z + margin]);
 
         self.footprint
-            .locate_in_envelope(&neighborhood)
+            .locate_in_envelope(neighborhood)
             .next()
             .is_some()
     }
