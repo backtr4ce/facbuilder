@@ -32,6 +32,16 @@ export function settings(editor: Editor, update: Update, refresh: () => void) {
     choice("Profile", profiles, plan.profile, (value) => {
       update((draft) => {
         draft.profile = value;
+        for (const port of draft.ports) {
+          if (!port.profileDefault || draft.layers.openings.locked) continue;
+          if (value === "Railway") {
+            Object.assign(port, { kind: "Rail", width: 7, height: 6 });
+          } else if (value === "Service") {
+            Object.assign(port, { kind: "Pedestrian", width: 2, height: 3 });
+          } else {
+            Object.assign(port, { kind: "Freight", width: 5, height: 5 });
+          }
+        }
       });
     }),
     row(

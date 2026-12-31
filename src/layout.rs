@@ -29,8 +29,8 @@ impl Mass {
         let (across, _, span) = self.section(p);
         let edge = across.min(span - across).max(0);
         match self.roof {
-            Roof::Shed => across.max(0) / 3,
-            Roof::Sawtooth => across.rem_euclid(7) / 2,
+            Roof::Shed => across.clamp(0, span) / (self.pitch + 1),
+            Roof::Sawtooth => across.clamp(0, span).rem_euclid(3 * self.pitch + 1) / self.pitch,
             Roof::Monitor => {
                 (edge / self.pitch).min(3) + if (across * 2 - span).abs() <= 3 { 2 } else { 0 }
             }

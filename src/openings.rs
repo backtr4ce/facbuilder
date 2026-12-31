@@ -1,6 +1,6 @@
 use crate::construction::{Construction, Shape};
 use crate::layout::{Front, Layout};
-use crate::plan::{Portal, Site, step};
+use crate::plan::{Portal, Profile, Site, step};
 use std::collections::BTreeSet;
 
 struct Entrance<'a> {
@@ -21,7 +21,15 @@ fn locate<'a>(
     reserved: &BTreeSet<Site>,
 ) -> Result<Entrance<'a>, String> {
     let width = request.width as usize;
-    for front in &layout.fronts {
+    let mut candidates: Vec<_> = layout.fronts.iter().collect();
+    candidates.sort_by_key(|front| {
+        let mass = &layout.masses[&front.zone];
+        let gable_end = mass.along_x == (front.outward.0 != 0);
+        let train_approach = request.kind == "Rail" && gable_end;
+        let visible = front.outward.0 > 0 || front.outward.1 > 0;
+        std::cmp::Reverse((train_approach, visible, front.wall.len()))
+    });
+    for front in candidates {
         let eave = layout.masses[&front.zone].eave;
         if request.sill + request.height >= eave || front.wall.len() < width {
             continue;
@@ -102,7 +110,12 @@ impl Construction<'_> {
                 if panel.iter().any(|site| reserved.contains(site)) {
                     continue;
                 }
-                let width = panel.len().min(3 + (settings.seed % 2) as usize);
+                let preferred = match self.plan.profile {
+                    Profile::Warehouse | Profile::Refinery => 2,
+                    Profile::Railway | Profile::Sawmill => 5,
+                    _ => 3,
+                };
+                let width = panel.len().min(preferred + (settings.seed % 2) as usize);
                 let offset = (panel.len() - width) / 2;
                 let window = &panel[offset..offset + width];
                 self.window(front, window, sill, height);
@@ -164,6 +177,21 @@ impl Construction<'_> {
                 }
             }
             self.place("openings", site, head, "iron", Shape::Full);
+
+            let eave = self.layout.masses[&front.zone].eave;
+            let transom = matches!(request.kind.as_str(), "Rail" | "Freight" | "Pedestrian");
+            if transom && head + 3 < eave {
+                let end = index == span.start || index + 1 == span.end;
+                let height = if end { 1 } else { 2 };
+                for level in head + 1..=head + height {
+                    self.place("openings", site, level, "glass", Shape::Full);
+                    self.remove(outside, level);
+                }
+                if self.exterior(outside) {
+                    let cap = Shape::Slab { upper: false };
+                    self.place("openings", outside, head + height + 1, "trim", cap);
+                }
+            }
             if self.exterior(outside) {
                 let canopy = Shape::Slab { upper: false };
                 self.place("openings", outside, head, "trim", canopy);

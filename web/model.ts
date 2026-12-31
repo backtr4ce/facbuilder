@@ -10,6 +10,7 @@ export interface Block {
 
 export interface Portal {
   kind: string;
+  profileDefault?: boolean;
   at: Site | null;
   width: number;
   height: number;
@@ -86,6 +87,7 @@ export function initialPlan(): Plan {
     ports: [
       {
         kind: "Freight",
+        profileDefault: true,
         at: null,
         width: 5,
         height: 5,
