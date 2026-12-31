@@ -1,0 +1,138 @@
+use crate::construction::{Construction, Shape};
+use crate::layout::Mass;
+use crate::plan::{DIRECTIONS, Roof, Site, step};
+
+impl Construction<'_> {
+    /// Continuous masonry closes the diagonal corners between facade runs.
+    pub fn masonry(&mut self) {
+        let foundation = self.plan.layer("foundation");
+        let courses = foundation.amount.max(1);
+
+        for (&site, zone) in &self.layout.skin {
+            let mass = &self.layout.masses[zone];
+            for height in 0..mass.eave {
+                if foundation.enabled && height < courses {
+                    let cap = height == courses - 1 && foundation.seed % 2 == 1;
+                    let material = if cap { "trim" } else { "base" };
+                    self.place("foundation", site, height, material, Shape::Full);
+                } else {
+                    self.place("shell", site, height, "brick", Shape::Full);
+                }
+            }
+        }
+
+        for front in &self.layout.fronts {
+            let eave = self.layout.masses[&front.zone].eave;
+            let inward = (-front.outward.0, -front.outward.1);
+            let corbel = Shape::Stair {
+                facing: inward,
+                inverted: true,
+            };
+
+            for (index, &site) in front.wall.iter().enumerate() {
+                let projection = step(site, front.outward, 1);
+                let pier = front.bays.iter().any(|bay| bay.start == index)
+                    || index + 1 == front.wall.len();
+
+                if !self.exterior(projection) {
+                    if pier {
+                        self.place("shell", site, eave - 1, "trim", Shape::Full);
+                    }
+                    continue;
+                }
+
+                if pier {
+                    for height in 0..eave {
+                        let material = if height == 0 { "base" } else { "brick" };
+                        self.place("shell", projection, height, material, Shape::Full);
+                    }
+                    self.place("shell", projection, eave - 2, "trim", Shape::Full);
+                } else if self.plan.complexity >= 2 && index % 2 == 0 {
+                    self.place("shell", projection, eave - 2, "trim", corbel);
+                }
+
+                self.place("shell", projection, eave - 1, "trim", corbel);
+                if foundation.enabled && !pier {
+                    let plinth = Shape::Slab {
+                        upper: foundation.seed % 2 == 1,
+                    };
+                    self.place("foundation", projection, 0, "trim", plinth);
+                }
+            }
+        }
+    }
+
+    pub fn roofs(&mut self) -> Result<(), String> {
+        for (&site, zone) in self.layout.inside.iter().chain(&self.layout.skin) {
+            let mass = &self.layout.masses[zone];
+            let top = mass.top(site);
+            if top > 383 {
+                return Err(format!(
+                    "Zone {zone} exceeds the Overworld height. Reduce its pitch."
+                ));
+            }
+
+            // A step between two adjacent roof surfaces needs a vertical return.
+            // Open clerestories use glazing where the upper roof lifts clear.
+            let mut bottom = top;
+            for direction in DIRECTIONS {
+                let adjacent = step(site, direction, 1);
+                let neighbor = self
+                    .layout
+                    .inside
+                    .get(&adjacent)
+                    .or_else(|| self.layout.skin.get(&adjacent));
+                if let Some(id) = neighbor {
+                    let adjacent_top = self.layout.masses[id].top(adjacent);
+                    bottom = bottom.min(adjacent_top);
+                }
+            }
+            let gable = self.layout.skin.contains_key(&site);
+            if gable {
+                bottom = mass.eave;
+            }
+            for height in bottom..top {
+                let glazed = !gable && matches!(mass.roof, Roof::Monitor | Roof::Sawtooth);
+                let role = if glazed { "glass" } else { "brick" };
+                self.place("roof", site, height, role, Shape::Full);
+            }
+
+            self.place("roof", site, top, "roof", roof_shape(mass, site));
+            if gable && mass.roof == Roof::Flat {
+                self.place("roof", site, top + 1, "trim", Shape::Slab { upper: false });
+            }
+        }
+
+        for front in &self.layout.fronts {
+            let mass = &self.layout.masses[&front.zone];
+            for &site in &front.wall {
+                let verge = step(site, front.outward, 1);
+                if self.exterior(verge) {
+                    let edge = Shape::Slab { upper: false };
+                    self.place("roof", verge, mass.top(site), "roof", edge);
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+fn roof_shape(mass: &Mass, site: Site) -> Shape {
+    let across = if mass.along_x { (0, 1) } else { (1, 0) };
+    let elevation = mass.top(site);
+
+    for direction in [across, (-across.0, -across.1)] {
+        let adjacent = step(site, direction, 1);
+        if mass.top(adjacent) == elevation + 1 {
+            return Shape::Stair {
+                facing: direction,
+                inverted: false,
+            };
+        }
+    }
+    if mass.roof == Roof::Flat {
+        Shape::Full
+    } else {
+        Shape::Slab { upper: false }
+    }
+}

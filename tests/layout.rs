@@ -116,3 +116,28 @@ fn placement_checks_the_final_result_after_manual_edits() {
     let expanded = Construction::new(&plan, &layout, &catalogue).unwrap();
     assert_eq!(expanded.finish().unwrap().len(), 1);
 }
+
+#[test]
+fn complete_envelope_covers_the_interior_without_entering_clearance() {
+    use facbuilder::construction::Construction;
+
+    let catalogue = serde_json::from_str(include_str!("../public/catalogue.json")).unwrap();
+    let plan = workshop();
+    let layout = design(&plan).unwrap();
+    let mut building = Construction::new(&plan, &layout, &catalogue).unwrap();
+    building.masonry();
+    building.roofs().unwrap();
+    let blocks = building.finish().unwrap();
+
+    let mut covered = BTreeSet::new();
+    for block in &blocks {
+        let [x, y, z] = block.pos;
+        if layout.inside.contains_key(&(x, z)) {
+            assert!(y >= plan.clearance);
+            covered.insert((x, z));
+        }
+    }
+    assert_eq!(covered.len(), plan.cells.len());
+    assert!(blocks.iter().any(|block| block.id.ends_with("_stairs")));
+    assert!(blocks.iter().any(|block| block.id.ends_with("_slab")));
+}
