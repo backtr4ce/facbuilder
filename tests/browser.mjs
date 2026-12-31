@@ -76,6 +76,11 @@ try {
     await page.locator("#requirements").innerText(),
     /createdeco:umber_bricks/,
   );
+  assert.equal(
+    await page.locator("#alternative-position").innerText(),
+    "1 / 1",
+  );
+  assert(await page.locator("#previous-alternative").isDisabled());
   await page.locator("#materials > summary").click();
   await page.locator("#view canvas").click();
   const inspector = page.locator("#inspector");

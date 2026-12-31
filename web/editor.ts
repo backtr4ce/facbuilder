@@ -38,9 +38,16 @@ export class Editor {
     return this.history.following.length > 0;
   }
 
-  change(edit: (draft: Plan) => void) {
+  change(edit: (draft: Plan) => void, resetAlternatives = false) {
     const draft = structuredClone(this.plan);
     edit(draft);
+    if (resetAlternatives) {
+      const history = this.history;
+      this.project.alternativeIndex = 0;
+      this.project.alternatives = [];
+      this.histories.clear();
+      this.histories.set(0, history);
+    }
     this.replace(draft);
   }
 

@@ -11,7 +11,7 @@ const catalogue: Catalogue = await fetch("/catalogue.json").then((response) =>
   response.json(),
 );
 const editor = new Editor();
-const drawing = new Drawing(() => editor.plan, update);
+const drawing = new Drawing(() => editor.plan, configure);
 const planView = element("plan");
 const viewport = new Viewport(element("view"));
 const selection = new Selection(viewport, catalogue, () => editor.plan, update);
@@ -32,13 +32,18 @@ function update(change: (draft: Plan) => void) {
   void refresh();
 }
 
+function configure(change: (draft: Plan) => void) {
+  editor.change(change, true);
+  void refresh();
+}
+
 function controls() {
   undo.disabled = !editor.canUndo;
   redo.disabled = !editor.canRedo;
-  materials(catalogue, editor.plan, update);
+  materials(catalogue, editor.plan, configure);
   settings(
     editor,
-    update,
+    configure,
     displayedPlan === editor.plan ? displayed?.blocks : undefined,
   );
   element("alternative-position").textContent =
