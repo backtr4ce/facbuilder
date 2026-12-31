@@ -213,3 +213,28 @@ aside h2 {
   margin-top: 8px;
   font-size: 0.91rem;
 }
+
+#materials {
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}
+
+#requirements .row strong {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+#materials p,
+#materials a {
+  display: block;
+  margin: 12px 0;
+  color: #706052;
+}
+
+#materials a {
+  text-decoration: underline;
+}
+
+#palette label {
+  text-transform: capitalize;
+}

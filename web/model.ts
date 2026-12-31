@@ -47,6 +47,7 @@ export interface Plan {
   complexity: number;
   palette: Record<string, string>;
   edits: Block[];
+  permitted?: string[];
 }
 
 function layer(amount: number, enabled = true): Layer {

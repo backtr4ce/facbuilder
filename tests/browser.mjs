@@ -46,6 +46,16 @@ try {
   await settle();
   assert.equal(await page.locator("#alternatives .row").count(), 1);
   await page.screenshot({ path: "/tmp/alternative.png" });
+  await page.locator("#materials > summary").click();
+  await page
+    .locator("#palette select")
+    .first()
+    .selectOption("createdeco:umber_bricks");
+  await settle();
+  assert.match(
+    await page.locator("#requirements").innerText(),
+    /createdeco:umber_bricks/,
+  );
   assert.deepEqual(errors, []);
   assert.match(await page.locator("#summary").innerText(), /blocks/);
 } finally {

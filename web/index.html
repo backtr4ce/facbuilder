@@ -29,6 +29,21 @@
       <aside>
         <p id="notice" role="alert"></p>
         <label>Structure name <input id="name" value="Union Works" /></label>
+        <details id="materials">
+          <summary>Materials &amp; costs</summary>
+          <div id="requirements"></div>
+          <p>
+            Inputs use complete recipe batches. Tags need a choice of
+            ingredient. Fuel and processing beyond catalogue recipes are
+            excluded.
+          </p>
+          <div id="palette"></div>
+          <details>
+            <summary>Permitted families</summary>
+            <div id="permitted"></div>
+          </details>
+          <a href="/samples.png" target="_blank">View texture sheet ↗</a>
+        </details>
         <div id="settings"></div>
         <div class="row">
           <button id="generate" class="primary">New alternative</button>

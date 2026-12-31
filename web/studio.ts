@@ -1,10 +1,14 @@
 import { element, saveFile } from "./controls";
+import { materials, quantities, type Catalogue } from "./materials";
 import { Drawing } from "./drawing";
 import { Editor } from "./editor";
 import { generate, type Design, type Plan } from "./model";
 import { settings } from "./settings";
 import { Viewport } from "./viewport";
 
+const catalogue: Catalogue = await fetch("/catalogue.json").then((response) =>
+  response.json(),
+);
 const editor = new Editor();
 const drawing = new Drawing(() => editor.plan, update);
 const planView = element("plan");
@@ -26,6 +30,7 @@ function update(change: (draft: Plan) => void) {
 function controls() {
   undo.disabled = !editor.canUndo;
   redo.disabled = !editor.canRedo;
+  materials(catalogue, editor.plan, update);
   settings(editor, update, () => refresh());
 }
 
@@ -96,6 +101,7 @@ async function refresh(fit = false) {
       fit || !displayed,
     );
     displayed = result;
+    quantities(result.blocks, catalogue);
     drawing.sync(result.zones, result.ports);
     element("summary").textContent =
       `${result.blocks.length.toLocaleString()} blocks`;
