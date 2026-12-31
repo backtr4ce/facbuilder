@@ -2,3 +2,9 @@
 name = "facbuilder"
 version = "0.1.0"
 edition = "2024"
+
+[dependencies]
+geo = "0.32"
+glam = "0.33"
+serde = { version = "1", features = ["derive"] }
+symbios-shape = "0.5"
