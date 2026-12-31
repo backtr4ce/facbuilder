@@ -274,7 +274,14 @@ element("open-code").onclick = async () => {
     const bytes = Uint8Array.from(atob(codeText.value), (character) =>
       character.charCodeAt(0),
     );
-    const json = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    let payload: ArrayBufferLike = bytes.buffer;
+    if (bytes[0] === 0x1f && bytes[1] === 0x8b) {
+      const compressed = new Blob([bytes]).stream();
+      payload = await new Response(
+        compressed.pipeThrough(new DecompressionStream("gzip")),
+      ).arrayBuffer();
+    }
+    const json = new TextDecoder("utf-8", { fatal: true }).decode(payload);
     await openProject(JSON.parse(json));
     codeDialog.close();
   } catch (error) {

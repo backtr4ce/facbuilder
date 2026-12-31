@@ -1,3 +1,5 @@
+mod mcp;
+
 use dioxus::prelude::*;
 use dioxus::server::{FullstackState, axum};
 use facbuilder::{Design, construction::Catalogue, export, generate, plan::Plan};
@@ -43,7 +45,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .register_server_functions()
         .layer(axum::extract::DefaultBodyLimit::disable())
         .fallback_service(ServeDir::new(public))
-        .with_state(FullstackState::headless());
+        .with_state(FullstackState::headless())
+        .merge(mcp::routes());
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:8147").await?;
     println!("Open http://127.0.0.1:8147");

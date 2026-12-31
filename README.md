@@ -72,3 +72,26 @@ running, use `npm run test:browser` to exercise the editor and renderer.
 Set `CHROMIUM` if your Chromium executable is outside `/usr/bin/chromium`.
 After the browser run, use `uv run --no-project python tests/verify_export.py`
 to compare the downloaded structure with the browser's block list.
+
+## Local MCP and design codes
+
+Run Foundry, then connect a Streamable HTTP MCP client to
+`http://127.0.0.1:8147/mcp`. In Codex, register it with
+`codex mcp add foundry --url http://127.0.0.1:8147/mcp`.
+
+- `create_design` generates an editable design from inclusive footprint
+  rows in the form `[z, first_x, last_x]`. It returns a compact design code
+  and a summary. Ask the model to give you the complete code.
+- `inspect_design` returns block quantities, connection positions, and
+  warnings for a design code.
+- `export_schematic` returns the requested filename and Base64 NBT bytes.
+  Decode the bytes to that filename, or use the editor's regular NBT download.
+
+Choose **Design code** in Foundry and paste the code to open it. **Copy code**
+shares the current editable project, including alternatives and manual edits.
+Both the editor and MCP accept standard Base64 containing UTF-8 project JSON
+or gzip-compressed project JSON. For very large plans, use the editor's JSON
+file workflow.
+
+With Foundry running, run `node tests/mcp.mjs` to exercise the MCP endpoint
+and reopen a tool-generated design in the browser.
