@@ -1,6 +1,5 @@
 """Build a small local resource pack and inspect the installed recipe graph."""
 
-import io
 import json
 import os
 from collections import defaultdict
@@ -9,8 +8,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
+import cv2
 import numpy as np
-from PIL import Image, ImageDraw
 
 ROLES = {
     "brick": [
@@ -114,7 +113,7 @@ class Resources:
         textures.update(model.get("textures", {}))
         return textures
 
-    def collect_textures(self, state: dict) -> Image.Image:
+    def collect_textures(self, state: dict) -> np.ndarray:
         variants = list(state.get("variants", {}).values())
         variants.extend(part["apply"] for part in state.get("multipart", []))
         sample = None
@@ -125,13 +124,13 @@ class Resources:
                     if texture.startswith("#"):
                         continue
                     data = self.collect(location(texture, "textures", ".png"))
-                    sample = Image.open(io.BytesIO(data)).convert("RGBA")
+                    sample = decode_texture(data)
 
         if sample is None:
             raise ValueError(f"No texture found for {state}")
         return sample
 
-    def inspect(self, name: str, shape: str) -> tuple[dict, Image.Image]:
+    def inspect(self, name: str, shape: str) -> tuple[dict, np.ndarray]:
         if location(name, "models/item") not in self.assets:
             raise ValueError(f"Missing item model for {name}")
         if not self.recipes.get(name):
@@ -149,8 +148,8 @@ class Resources:
         return block, sample
 
 
-def classify(image: Image.Image) -> dict:
-    pixels = np.asarray(image.convert("RGBA"), float) / 255
+def classify(image: np.ndarray) -> dict:
+    pixels = image.astype(float) / 255
     rgb = pixels[pixels[:, :, 3] > 0.2, :3]
     linear = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
     lms = np.cbrt(
@@ -180,19 +179,45 @@ def classify(image: Image.Image) -> dict:
     }
 
 
+def decode_texture(data: bytes) -> np.ndarray:
+    image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_UNCHANGED)
+    if image is None:
+        raise ValueError("Cannot decode block texture")
+    if image.ndim == 2:
+        return cv2.cvtColor(image, cv2.COLOR_GRAY2RGBA)
+    if image.shape[2] == 3:
+        return cv2.cvtColor(image, cv2.COLOR_BGR2RGBA)
+    return cv2.cvtColor(image, cv2.COLOR_BGRA2RGBA)
+
+
 def contact_sheet(
-    samples: dict[str, Image.Image], blocks: dict, destination: Path
+    samples: dict[str, np.ndarray], blocks: dict, destination: Path
 ) -> None:
-    sheet = Image.new("RGB", (960, 88 * ((len(samples) + 3) // 4)), "#252932")
-    draw = ImageDraw.Draw(sheet)
-    for i, (name, image) in enumerate(
-        sorted(samples.items(), key=lambda entry: blocks[entry[0]]["oklab"])
-    ):
-        x, y = i % 4 * 240, i // 4 * 88
-        tile = image.resize((56, 56), Image.Resampling.NEAREST)
-        sheet.paste(tile, (x, y), tile)
-        draw.text((x, y + 58), name)
-    sheet.save(destination)
+    rows = (len(samples) + 3) // 4
+    background = np.array([37, 41, 50], dtype=np.uint8)
+    sheet = np.full((rows * 100, 1280, 3), background, dtype=np.uint8)
+    ordered = sorted(samples.items(), key=lambda entry: blocks[entry[0]]["oklab"])
+
+    for index, (name, image) in enumerate(ordered):
+        left = index % 4 * 320
+        top = index // 4 * 100
+        tile = cv2.resize(image, (64, 64), interpolation=cv2.INTER_NEAREST)
+        alpha = tile[:, :, 3:] / 255
+        visible = tile[:, :, :3] * alpha + background * (1 - alpha)
+        sheet[top : top + 64, left : left + 64] = visible
+        cv2.putText(
+            sheet,
+            name,
+            (left, top + 82),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.38,
+            (250, 250, 250),
+            1,
+            cv2.LINE_AA,
+        )
+
+    if not cv2.imwrite(str(destination), cv2.cvtColor(sheet, cv2.COLOR_RGB2BGR)):
+        raise OSError(f"Could not write {destination}")
 
 
 def source_references() -> dict[str, list[str]]:
