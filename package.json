@@ -9,8 +9,14 @@
   },
   "devDependencies": {
     "@taplo/cli": "0.7.0",
-    "prettier": "3.10.3"
+    "@types/node": "26.6.12",
+    "@types/three": "0.188.0",
+    "prettier": "3.10.3",
+    "typescript": "7.1.2"
   },
   "private": true,
-  "packageManager": "npm@12.2.3"
+  "packageManager": "npm@12.2.3",
+  "scripts": {
+    "build": "tsc && node web/build.mjs && tailwindcss -i web/studio.css -o public/studio.css"
+  }
 }

@@ -1,0 +1,139 @@
+@import "tailwindcss" source(none);
+@source "./";
+
+:root {
+  color: #233331;
+  background: #f7f4ed;
+  font:
+    14px/1.5 system-ui,
+    sans-serif;
+  --accent: #a64426;
+  --line: #dbd8ce;
+}
+
+body {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100dvh;
+}
+
+header {
+  padding: 12px 22px;
+  background: #233331;
+  color: #fff9ed;
+}
+
+h1,
+h2 {
+  font-family: Georgia, serif;
+  font-size: 1.8rem;
+  letter-spacing: -0.04em;
+}
+
+main {
+  display: grid;
+  grid-template-columns: 325px minmax(0, 1fr);
+  overflow: hidden;
+}
+
+aside {
+  padding: 20px;
+  overflow-y: auto;
+  border-right: 1px solid var(--line);
+}
+
+button,
+input,
+select {
+  border-radius: 6px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  background: white;
+  color: #233331;
+  min-width: 0;
+}
+
+button {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+button:hover {
+  border-color: var(--accent);
+  filter: brightness(0.94);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.primary {
+  background: var(--accent);
+  color: white;
+  border-color: transparent;
+}
+
+header .primary {
+  background: #efa572;
+  color: #233331;
+}
+
+label {
+  display: grid;
+  gap: 4px;
+  margin: 14px 0;
+  font-size: 0.91rem;
+  font-weight: 550;
+}
+
+#workspace {
+  position: relative;
+  background: radial-gradient(ellipse at center, #f5f2e8, #cbd5cf);
+  overflow: hidden;
+}
+
+#view {
+  position: absolute;
+  inset: 0 0 42px;
+}
+
+footer {
+  position: absolute;
+  bottom: 0;
+  width: 100%;
+  background: #f7f4eddd;
+  padding: 10px 16px;
+  font-size: 0.87rem;
+}
+
+#progress {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  border-radius: 10px;
+  padding: 8px 12px;
+  background: #233331;
+  color: white;
+}
+
+#notice {
+  color: var(--accent);
+  overflow-wrap: anywhere;
+  margin-top: 12px;
+}
+
+@media (max-width: 760px) {
+  main {
+    grid-template-columns: 1fr;
+    grid-template-rows: 48% 52%;
+  }
+
+  #workspace {
+    grid-row: 1;
+  }
+
+  header {
+    padding: 8px;
+  }
+}

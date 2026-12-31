@@ -1,0 +1,116 @@
+export type Site = [number, number];
+export type Position = [number, number, number];
+
+export interface Block {
+  pos: Position;
+  id: string;
+  layer: string;
+  properties: Record<string, string>;
+}
+
+export interface Portal {
+  kind: string;
+  at: Site | null;
+  width: number;
+  height: number;
+  sill: number;
+  sealed: boolean;
+}
+
+export interface Design {
+  blocks: Block[];
+  zones: Position[];
+  ports: Portal[];
+  warnings: string[];
+  nbt: string | null;
+}
+
+export interface Layer {
+  enabled: boolean;
+  seed: number;
+  amount: number;
+  locked: boolean;
+}
+
+export interface Plan {
+  cells: Position[];
+  excluded: Site[];
+  zones: Record<number, { height: number; roof: string }>;
+  profile: string;
+  clearance: number;
+  allowance: number;
+  expand: boolean;
+  layers: Record<string, Layer>;
+  windows: number;
+  columns: boolean;
+  ports: Portal[];
+  complexity: number;
+  palette: Record<string, string>;
+  edits: Block[];
+}
+
+function layer(amount: number, enabled = true): Layer {
+  return { enabled, seed: 0, amount, locked: false };
+}
+
+export function initialPlan(): Plan {
+  const cells: Position[] = [];
+  for (let x = 0; x < 29; x++) {
+    const depth = x < 10 ? 23 : 15;
+    for (let z = 0; z < depth; z++) {
+      cells.push([x, z, 0]);
+    }
+  }
+
+  return {
+    cells,
+    excluded: [],
+    zones: {},
+    profile: "Manufacturing",
+    clearance: 8,
+    allowance: 2,
+    expand: false,
+    layers: {
+      shell: layer(0),
+      roof: layer(2),
+      openings: layer(100),
+      foundation: layer(1),
+      supports: layer(4, false),
+      floor: layer(5, false),
+      partitions: layer(3, false),
+      details: layer(10),
+    },
+    windows: 3,
+    columns: false,
+    ports: [
+      {
+        kind: "Freight",
+        at: null,
+        width: 5,
+        height: 5,
+        sealed: false,
+        sill: 0,
+      },
+    ],
+    complexity: 2,
+    palette: {},
+    edits: [],
+  };
+}
+
+export async function generate(
+  plan: Plan,
+  signal: AbortSignal,
+  download = false,
+): Promise<Design> {
+  const response = await fetch("/api/design", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ plan, download }),
+    signal,
+  });
+  if (!response.ok) {
+    throw new Error(await response.text());
+  }
+  return response.json();
+}
