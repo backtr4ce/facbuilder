@@ -45,10 +45,19 @@
           <a href="/samples.png" target="_blank">View texture sheet ↗</a>
         </details>
         <div id="settings"></div>
-        <div class="row">
-          <button id="generate" class="primary">New alternative</button>
+        <div class="row" aria-label="Design alternatives">
+          <button id="previous-alternative" aria-label="Previous alternative">
+            ← Previous
+          </button>
+          <output id="alternative-position" aria-live="polite"></output>
+          <button
+            id="next-alternative"
+            aria-label="Next alternative"
+            class="primary"
+          >
+            Next →
+          </button>
         </div>
-        <div id="alternatives"></div>
         <small id="changes"></small>
         <h2>Layers</h2>
         <div id="layers"></div>

@@ -25,7 +25,7 @@ try {
   await profile.selectOption("Manufacturing");
   await page.locator("#progress").waitFor({ state: "hidden" });
   for (let seed = 0; seed < 6; seed++) {
-    if (seed > 0) await page.locator("#generate").click();
+    if (seed > 0) await page.locator("#next-alternative").click();
     await page.locator("#progress").waitFor({ state: "hidden" });
     await page.locator("#fit").click();
     assert.equal(await page.locator("#notice").innerText(), "");

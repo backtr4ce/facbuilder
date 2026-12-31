@@ -25,7 +25,7 @@ const options: Record<string, [string, string, number]> = {
 
 type Update = (change: (plan: Plan) => void) => void;
 
-export function settings(editor: Editor, update: Update, refresh: () => void) {
+export function settings(editor: Editor, update: Update) {
   const plan = editor.plan;
   const basic = element("settings");
   basic.replaceChildren(
@@ -139,22 +139,4 @@ export function settings(editor: Editor, update: Update, refresh: () => void) {
     );
     layers.append(group);
   }
-
-  const alternatives = element("alternatives");
-  alternatives.replaceChildren();
-  editor.project.alternatives.forEach((candidate, index) => {
-    const title = `${candidate.profile} · ${candidate.layers.shell.seed} / ${candidate.layers.roof.seed}`;
-    alternatives.append(
-      row(
-        action(title, () => {
-          editor.compare(index);
-          refresh();
-        }),
-        action("Remove", () => {
-          editor.project.alternatives.splice(index, 1);
-          refresh();
-        }),
-      ),
-    );
-  });
 }

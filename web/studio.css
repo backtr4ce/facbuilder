@@ -276,3 +276,11 @@ input[type="range"] {
   padding: 0;
   accent-color: var(--accent);
 }
+
+#alternative-position {
+  flex: none;
+  align-self: center;
+  min-width: 42px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}

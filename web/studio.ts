@@ -35,7 +35,17 @@ function controls() {
   undo.disabled = !editor.canUndo;
   redo.disabled = !editor.canRedo;
   materials(catalogue, editor.plan, update);
-  settings(editor, update, () => refresh());
+  settings(editor, update);
+  element("alternative-position").textContent =
+    `${editor.alternativeIndex + 1} / ${editor.alternativeCount}`;
+  element<HTMLButtonElement>("previous-alternative").disabled =
+    editor.alternativeIndex === 0;
+  const next = element<HTMLButtonElement>("next-alternative");
+  next.disabled = !editor.plan.cells.length;
+  next.title =
+    editor.alternativeIndex + 1 === editor.alternativeCount
+      ? "Generate a new alternative"
+      : "Show the next saved alternative";
 }
 
 function changedLayers(previous: Design, current: Design): string[] {
@@ -172,8 +182,14 @@ element("fit").onclick = () => {
   if (planView.hidden) viewport.fit();
   else drawing.fit();
 };
-element("generate").onclick = () => {
-  editor.alternative();
+element("previous-alternative").onclick = () => {
+  editor.previousAlternative();
+  selection.reset();
+  void refresh();
+};
+element("next-alternative").onclick = () => {
+  editor.nextAlternative();
+  selection.reset();
   void refresh();
 };
 exportButton.onclick = exportStructure;

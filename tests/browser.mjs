@@ -43,9 +43,28 @@ try {
   await settle();
   await page.screenshot({ path: "/tmp/plan.png" });
   await page.locator("#mode").click();
-  await page.locator("#generate").click();
-  await settle();
-  assert.equal(await page.locator("#alternatives .row").count(), 1);
+  const designAfter = async (selector) => {
+    const pending = page.waitForResponse((response) =>
+      response.url().endsWith("/api/design"),
+    );
+    await page.locator(selector).click();
+    const design = await (await pending).json();
+    await settle();
+    return design;
+  };
+  const second = await designAfter("#next-alternative");
+  const first = await designAfter("#previous-alternative");
+  assert.notDeepEqual(second.blocks, first.blocks);
+  assert.equal(
+    await page.locator("#alternative-position").innerText(),
+    "1 / 2",
+  );
+  const revisited = await designAfter("#next-alternative");
+  assert.deepEqual(second.blocks, revisited.blocks);
+  assert.equal(
+    await page.locator("#alternative-position").innerText(),
+    "2 / 2",
+  );
   await page.screenshot({ path: "/tmp/alternative.png" });
   await page.locator("#materials > summary").click();
   await page
@@ -88,7 +107,7 @@ try {
 
   await page.locator("#name").fill("Rail Works");
   await save("#save", "Rail Works.json");
-  await page.locator("#generate").click();
+  await page.locator("#next-alternative").click();
   await settle();
   const restored = page.waitForResponse((response) =>
     response.url().endsWith("/api/design"),
