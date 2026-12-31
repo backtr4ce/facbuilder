@@ -176,3 +176,31 @@ fn freight_portal_interrupts_bays_and_preserves_a_clear_approach() {
     );
     assert!(blocks.iter().any(|block| block.pos == [0, 5, -1]));
 }
+
+#[test]
+fn changing_floor_seed_preserves_roofs_and_manual_placements() {
+    let catalogue = serde_json::from_str(include_str!("../public/catalogue.json")).unwrap();
+    let mut plan = workshop();
+    plan.edits.push(facbuilder::Block {
+        pos: [0, 1, -1],
+        id: "minecraft:bricks".into(),
+        layer: "manual".into(),
+        properties: BTreeMap::new(),
+    });
+
+    let first = facbuilder::generate(&plan, &catalogue).unwrap();
+    plan.layers.get_mut("floor").unwrap().seed += 1;
+    let second = facbuilder::generate(&plan, &catalogue).unwrap();
+
+    let materials = |design: &facbuilder::Design, layer: &str| {
+        design
+            .blocks
+            .iter()
+            .filter(|block| block.layer == layer)
+            .map(|block| (block.pos, block.id.clone()))
+            .collect::<Vec<_>>()
+    };
+    assert_ne!(materials(&first, "floor"), materials(&second, "floor"));
+    assert_eq!(materials(&first, "roof"), materials(&second, "roof"));
+    assert_eq!(materials(&second, "manual").len(), 1);
+}

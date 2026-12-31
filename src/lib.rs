@@ -4,6 +4,7 @@ pub mod export;
 pub mod layout;
 mod openings;
 pub mod plan;
+mod structure;
 
 mod footprint;
 
@@ -29,4 +30,39 @@ pub struct Block {
     #[serde(default)]
     pub properties: BTreeMap<String, String>,
     pub layer: String,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Design {
+    pub blocks: Vec<Block>,
+    pub zones: Vec<(i32, i32, usize)>,
+    pub ports: Vec<plan::Portal>,
+    pub warnings: Vec<String>,
+    pub nbt: Option<String>,
+}
+
+pub fn generate(plan: &plan::Plan, catalogue: &construction::Catalogue) -> Result<Design, String> {
+    let layout = layout::design(plan)?;
+    let mut construction = construction::Construction::new(plan, &layout, catalogue)?;
+
+    construction.masonry();
+    construction.interior();
+    construction.roofs()?;
+    construction.stacks();
+    let ports = construction.openings()?;
+    let warnings = std::mem::take(&mut construction.warnings);
+    let blocks = construction.finish()?;
+    let zones = layout
+        .inside
+        .into_iter()
+        .map(|((x, z), zone)| (x, z, zone))
+        .collect();
+
+    Ok(Design {
+        blocks,
+        zones,
+        ports,
+        warnings,
+        nbt: None,
+    })
 }
