@@ -98,6 +98,11 @@ export class Viewport {
     this.paint();
   }
 
+  clearHighlight() {
+    this.selection.visible = false;
+    this.paint();
+  }
+
   highlight(first: Position, last = first) {
     const box = this.selection.box;
     const start = new THREE.Vector3(...first).multiplyScalar(16);

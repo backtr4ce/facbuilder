@@ -55,6 +55,14 @@
       </aside>
       <section id="workspace">
         <div id="view"></div>
+        <div id="visibility">
+          <label><input id="cut" type="checkbox" /> Lift roof</label>
+          <label
+            >Slice
+            <input type="range" id="slice" min="-1" max="384" value="384"
+          /></label>
+        </div>
+        <div id="inspector" hidden></div>
         <div id="plan" hidden>
           <div class="p-3">
             <div class="flex flex-wrap gap-2" id="tools"></div>
@@ -66,7 +74,10 @@
         </div>
         <footer class="flex flex-wrap items-center gap-3">
           <span id="summary" class="grow"></span>
-          <span>Drag to orbit · Right drag to pan · Scroll to zoom</span>
+          <span
+            >Click to edit · Shift-click to extend · Drag to orbit · Right drag
+            to pan</span
+          >
         </footer>
         <div id="progress" hidden>
           <span id="stage"></span>

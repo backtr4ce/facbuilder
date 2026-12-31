@@ -4,6 +4,7 @@ import { Drawing } from "./drawing";
 import { Editor } from "./editor";
 import { generate, type Design, type Plan } from "./model";
 import { settings } from "./settings";
+import { Selection } from "./selection";
 import { Viewport } from "./viewport";
 
 const catalogue: Catalogue = await fetch("/catalogue.json").then((response) =>
@@ -13,6 +14,9 @@ const editor = new Editor();
 const drawing = new Drawing(() => editor.plan, update);
 const planView = element("plan");
 const viewport = new Viewport(element("view"));
+const selection = new Selection(viewport, catalogue, () => editor.plan, update);
+const cut = element<HTMLInputElement>("cut");
+const slice = element<HTMLInputElement>("slice");
 const notice = element("notice");
 const filename = element<HTMLInputElement>("name");
 const file = element<HTMLInputElement>("file");
@@ -92,8 +96,17 @@ async function refresh(fit = false) {
         ? `Updated ${changes.join(", ")}`
         : "";
     }
+    const height = result.blocks.at(-1)?.pos[1] ?? 0;
+    const fullHeight = slice.value === slice.max;
+    slice.max = String(height);
+    if (fullHeight) slice.value = slice.max;
+    const visible = result.blocks.filter((block) => {
+      if (cut.checked && ["roof", "details"].includes(block.layer))
+        return false;
+      return block.pos[1] <= slice.valueAsNumber;
+    });
     await viewport.show(
-      result.blocks,
+      visible,
       task.signal,
       (text) => {
         stage.textContent = text;
@@ -101,6 +114,7 @@ async function refresh(fit = false) {
       fit || !displayed,
     );
     displayed = result;
+    selection.sync(result.blocks);
     quantities(result.blocks, catalogue);
     drawing.sync(result.zones, result.ports);
     element("summary").textContent =
@@ -147,6 +161,7 @@ async function exportStructure() {
   }
 }
 
+cut.onchange = slice.onchange = () => refresh();
 element("mode").onclick = () => {
   planView.hidden = !planView.hidden;
   element("mode").textContent = planView.hidden ? "Draw plan" : "View 3D";
@@ -188,6 +203,7 @@ file.onchange = async () => {
   try {
     const project = JSON.parse(await source.text());
     await generate(project.plan, new AbortController().signal);
+    selection.reset();
     editor.open(project);
     filename.value = source.name.replace(/\.json$/i, "");
     await refresh(true);

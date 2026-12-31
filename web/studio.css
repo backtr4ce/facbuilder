@@ -238,3 +238,41 @@ aside h2 {
 #palette label {
   text-transform: capitalize;
 }
+
+#inspector,
+#visibility {
+  position: absolute;
+  right: 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  background: #fffdf8f5;
+  border-radius: 10px;
+  font-size: 0.9rem;
+}
+
+#inspector {
+  width: min(300px, 90%);
+  top: 80px;
+  max-height: calc(100% - 135px);
+  overflow: auto;
+  box-shadow: 0 6px 28px #23333122;
+}
+
+#visibility {
+  top: 16px;
+  display: flex;
+  gap: 16px;
+}
+
+#visibility label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+input[type="range"] {
+  width: 110px;
+  padding: 0;
+  accent-color: var(--accent);
+}

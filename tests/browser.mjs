@@ -1,4 +1,5 @@
 import { chromium } from "playwright";
+import { writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 
 const browser = await chromium.launch({
@@ -11,7 +12,7 @@ try {
   });
   const errors = [];
   page.on("response", (response) => {
-    if (response.status() >= 400) console.log(response.url());
+    if (response.status() >= 400) errors.push(response.url());
   });
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
@@ -56,6 +57,55 @@ try {
     await page.locator("#requirements").innerText(),
     /createdeco:umber_bricks/,
   );
+  await page.locator("#materials > summary").click();
+  await page.locator("#view canvas").click();
+  const inspector = page.locator("#inspector");
+  await inspector.waitFor({ state: "visible", timeout: 3000 });
+  await inspector
+    .locator("select")
+    .first()
+    .selectOption("minecraft:iron_block");
+  await inspector.getByText("Replace", { exact: true }).click();
+  await settle();
+  await inspector.getByText("Close", { exact: true }).click();
+  await page.locator("#undo").click();
+  await settle();
+  await page.locator("#redo").click();
+  await settle();
+  await page.locator("#cut").check();
+  await settle();
+  await page.screenshot({ path: "/tmp/interior.png" });
+  await page.locator("#cut").uncheck();
+  await settle();
+
+  const save = async (button, name) => {
+    const pending = page.waitForEvent("download", { timeout: 8000 });
+    await page.locator(button).click();
+    const download = await pending;
+    assert.equal(download.suggestedFilename(), name);
+    await download.saveAs("/tmp/" + name);
+  };
+
+  await page.locator("#name").fill("Rail Works");
+  await save("#save", "Rail Works.json");
+  await page.locator("#generate").click();
+  await settle();
+  const restored = page.waitForResponse((response) =>
+    response.url().endsWith("/api/design"),
+  );
+  await page.locator("#file").setInputFiles("/tmp/Rail Works.json");
+  const snapshot = await (await restored).json();
+  await settle();
+  assert(
+    snapshot.blocks.some(
+      (block) =>
+        block.layer === "manual" && block.id === "minecraft:iron_block",
+    ),
+  );
+  await writeFile("/tmp/preview.json", JSON.stringify(snapshot.blocks));
+
+  page.once("dialog", (dialog) => dialog.accept());
+  await save("#export", "Rail Works.nbt");
   assert.deepEqual(errors, []);
   assert.match(await page.locator("#summary").innerText(), /blocks/);
 } finally {
