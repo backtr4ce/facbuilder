@@ -123,7 +123,7 @@ impl Construction<'_> {
                     if self.layout.inside.get(&center) != Some(zone) {
                         return None;
                     }
-                    Some((site, self.layout.masses[zone].top(site)))
+                    Some((site, self.layout.masses[zone].top(site) + 1))
                 })
                 .collect();
             if footprint.len() != (2 * radius + 1).pow(2) as usize {
@@ -137,6 +137,13 @@ impl Construction<'_> {
             } else {
                 highest
             };
+            if !details.beside {
+                // A full roof course under each flue supports the chimney and
+                // keeps the roof closed when the chimney layer is removed.
+                for &(site, base) in &footprint {
+                    self.place("roof", site, base - 1, "roof", Shape::Full);
+                }
+            }
             self.chimney(
                 center,
                 &footprint,

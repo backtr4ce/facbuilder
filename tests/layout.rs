@@ -482,3 +482,25 @@ fn an_explicit_chimney_request_that_cannot_fit_is_rejected() {
     let error = facbuilder::generate(&plan, &catalogue).err().unwrap();
     assert!(error.contains("Only 0 of 2 requested chimneys fit"));
 }
+
+#[test]
+fn closely_spaced_chimneys_keep_every_roof_coordinate_in_the_roof_layer() {
+    let catalogue = serde_json::from_str(include_str!("../public/catalogue.json")).unwrap();
+    let mut plan = workshop();
+    plan.layers.get_mut("details").unwrap().enabled = false;
+    let without = facbuilder::generate(&plan, &catalogue).unwrap();
+    let details = plan.layers.get_mut("details").unwrap();
+    details.enabled = true;
+    details.count = Some(4);
+    let with = facbuilder::generate(&plan, &catalogue).unwrap();
+
+    let roof_coordinates = |design: &facbuilder::Design| {
+        design
+            .blocks
+            .iter()
+            .filter(|block| block.layer == "roof")
+            .map(|block| block.pos)
+            .collect::<BTreeSet<_>>()
+    };
+    assert_eq!(roof_coordinates(&with), roof_coordinates(&without));
+}
