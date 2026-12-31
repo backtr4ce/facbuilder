@@ -201,6 +201,18 @@ impl<'a> Construction<'a> {
         self.blocks.insert(pos, block);
     }
 
+    pub(crate) fn masonry_course(&mut self, site: Site, height: i32, accent: Option<&str>) {
+        self.place("shell", site, height, "brick", Shape::Full);
+        let Some(accent) = accent else {
+            return;
+        };
+        if self.permitted.contains(accent)
+            && let Some(block) = self.blocks.get_mut(&[site.0, height, site.1])
+        {
+            block.id = accent.to_owned();
+        }
+    }
+
     pub fn remove(&mut self, site: Site, height: i32) {
         self.blocks.remove(&[site.0, height, site.1]);
     }

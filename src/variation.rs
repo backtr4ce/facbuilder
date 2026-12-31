@@ -23,6 +23,8 @@ pub enum Decision {
     FloorJoint = 12,
     Truss = 13,
     Partition = 14,
+    BrickCourses = 15,
+    WindowStyle = 16,
 }
 
 impl Layer {

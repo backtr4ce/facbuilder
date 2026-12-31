@@ -377,3 +377,23 @@ fn two_detached_stacks_fit_within_the_configured_exterior_allowance() {
         assert!(!layout.skin.contains_key(&(x, z)));
     }
 }
+
+#[test]
+fn seeded_window_patterns_vary_with_a_fixed_shell() {
+    let catalogue = serde_json::from_str(include_str!("../public/catalogue.json")).unwrap();
+    let mut plan = workshop();
+    plan.layers.get_mut("openings").unwrap().amount = 100;
+    let signatures: BTreeSet<Vec<_>> = (0..24)
+        .map(|seed| {
+            plan.layers.get_mut("openings").unwrap().seed = seed;
+            let result = facbuilder::generate(&plan, &catalogue).unwrap();
+            result
+                .blocks
+                .into_iter()
+                .filter(|block| block.layer == "openings" && block.id == "createdeco:iron_window")
+                .map(|block| block.pos)
+                .collect()
+        })
+        .collect();
+    assert!(signatures.len() >= 5);
+}

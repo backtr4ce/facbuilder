@@ -131,12 +131,49 @@ impl Construction<'_> {
         };
         let settings = self.plan.layer("openings");
         let variation = settings.sample(Decision::OpeningWidth, front.zone, -1..=1);
-        let width = panel.len().min((preferred + variation).max(2) as usize);
+        let style = settings.sample(Decision::WindowStyle, front.zone, 0..=5);
+        let desired = match style {
+            0 => 1,
+            1 | 2 => panel.len(),
+            3 => 2,
+            _ => (preferred + variation).max(2) as usize,
+        };
+        let width = panel.len().min(desired);
         let offset = (panel.len() - width) / 2;
         let window = &panel[offset..offset + width];
-        self.window(front, window, sill, height);
-        if eave - sill - height >= 6 {
-            self.window(front, window, eave - 4, height.min(2));
+
+        if style == 1 && width >= 3 {
+            let mullion = width / 2;
+            self.window(front, &window[..mullion], sill, height);
+            self.window(front, &window[mullion + 1..], sill, height);
+        } else if style == 2 {
+            self.window(front, window, sill + (height - 2).max(0), height.min(2));
+        } else if style == 3 {
+            self.window(front, window, sill, height);
+            if eave - sill - height >= 4 {
+                self.window(front, window, eave - 3, 1);
+            }
+        } else if style == 4 && width >= 3 && height >= 2 {
+            self.window(front, window, sill, height - 1);
+            for &site in &window[1..width - 1] {
+                self.place("openings", site, sill + height - 1, "glass", Shape::Full);
+                let outside = step(site, front.outward, 1);
+                if self.exterior(outside) {
+                    self.remove(outside, sill + height - 1);
+                    self.place(
+                        "openings",
+                        outside,
+                        sill + height,
+                        "trim",
+                        Shape::Slab { upper: true },
+                    );
+                }
+            }
+        } else {
+            self.window(front, window, sill, height);
+            if eave - sill - height >= 6 {
+                self.window(front, window, eave - 4, height.min(2));
+            }
         }
     }
 

@@ -8,6 +8,10 @@ impl Construction<'_> {
     pub fn masonry(&mut self) {
         let foundation = self.plan.layer("foundation");
         let courses = foundation.amount.max(1);
+        let brickwork = self
+            .plan
+            .layer("shell")
+            .sample(Decision::BrickCourses, 0, 0..=4);
         let plinth_style = foundation.sample(Decision::Plinth, 0, 0..=3);
         let cornice_style = self.plan.layer("shell").sample(Decision::Cornice, 0, 0..=2);
         let (pier_material, cornice) = match self.plan.profile {
@@ -26,7 +30,12 @@ impl Construction<'_> {
                     let material = if cap { "trim" } else { "base" };
                     self.place("foundation", site, height, material, Shape::Full);
                 } else {
-                    self.place("shell", site, height, "brick", Shape::Full);
+                    let accent = if self.plan.complexity > 0 {
+                        brick_accent(site, height, courses, mass.eave, brickwork)
+                    } else {
+                        None
+                    };
+                    self.masonry_course(site, height, accent);
                 }
             }
         }
@@ -192,5 +201,27 @@ fn roof_shape(layout: &crate::layout::Layout, mass: &Mass, site: Site) -> Shape 
         Shape::Full
     } else {
         Shape::Slab { upper: false }
+    }
+}
+
+fn brick_accent(
+    site: Site,
+    height: i32,
+    plinth: i32,
+    eave: i32,
+    pattern: i32,
+) -> Option<&'static str> {
+    let lower = height - plinth;
+    let upper = eave - height;
+    // Stagger the transition courses like a running bond.
+    let stagger = (site.0 * 3 + site.1 * 3 + height).rem_euclid(4);
+    match pattern {
+        0 if lower < 2 || (lower == 2 && stagger < 2) => Some("createdeco:umber_bricks"),
+        1 if upper <= 2 || (upper == 3 && stagger == 0) => Some("createdeco:short_red_bricks"),
+        2 if lower < 2 => Some("createdeco:umber_bricks"),
+        2 if upper <= 3 => Some("createdeco:scarlet_bricks"),
+        3 if height == eave / 2 => Some("createdeco:umber_bricks"),
+        4 if lower == 0 || upper == 2 => Some("createdeco:short_red_bricks"),
+        _ => None,
     }
 }
