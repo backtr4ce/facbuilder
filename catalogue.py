@@ -4,41 +4,15 @@ import io
 import json
 import os
 from collections import defaultdict
+from contextlib import ExitStack
+from dataclasses import dataclass, field
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import numpy as np
 from PIL import Image, ImageDraw
 
-profile = Path(os.getenv("PROFILE", "resources/minefactory")).resolve()
-vanilla = Path(
-    os.getenv("VANILLA", profile.parents[1] / "Install/versions/1.21.1/1.21.1.jar")
-)
-output = Path("public")
-output.mkdir(exist_ok=True)
-assets = {}
-recipes = defaultdict(list)
-tags = {}
-jars = [vanilla, *sorted((profile / "mods").glob("*.jar"))]
-for jar in jars:
-    archive = ZipFile(jar)
-    for path in archive.namelist():
-        if path.startswith("assets/"):
-            assets[path] = archive
-        elif "/tags/item/" in path and path.endswith(".json"):
-            namespace, name = path[5:-5].split("/tags/item/")
-            tags[namespace + ":" + name] = json.loads(archive.read(path))["values"]
-        elif "/recipe/" in path and path.endswith(".json"):
-            recipe = json.loads(archive.read(path))
-            result = recipe.get("result", {})
-            if recipe.get("type") in (
-                "minecraft:stonecutting",
-                "minecraft:crafting_shaped",
-                "minecraft:crafting_shapeless",
-            ) and isinstance(result, dict):
-                recipes[result.get("id")].append(recipe)
-
-roles = {
+ROLES = {
     "brick": [
         "createdeco:long_red_bricks",
         "minecraft:bricks",
@@ -71,42 +45,111 @@ roles = {
     "wood": ["minecraft:dark_oak_planks", "minecraft:spruce_planks"],
     "grille": ["minecraft:iron_bars"],
 }
-families = {}
-for role, names in roles.items():
-    for name in names:
-        family = families.setdefault(name, {"full": name})
-        if role in ("roof", "trim", "wood") or name in (
-            "minecraft:bricks",
-            "minecraft:stone_bricks",
-        ):
-            stem = name.removesuffix("_planks")
-            if stem.endswith(("bricks", "tiles")):
-                stem = stem[:-1]
-            for shape in ("stairs", "slab"):
-                family[shape] = stem + "_" + shape
 
 
-def location(name, folder, extension=".json"):
+def block_families() -> dict[str, dict[str, str]]:
+    families = {}
+    for role, names in ROLES.items():
+        for name in names:
+            family = families.setdefault(name, {"full": name})
+            if role in ("roof", "trim", "wood") or name in (
+                "minecraft:bricks",
+                "minecraft:stone_bricks",
+            ):
+                stem = name.removesuffix("_planks")
+                if stem.endswith(("bricks", "tiles")):
+                    stem = stem[:-1]
+                for shape in ("stairs", "slab"):
+                    family[shape] = stem + "_" + shape
+    return families
+
+
+def location(name: str, folder: str, extension: str = ".json") -> str:
     namespace, resource = name.split(":") if ":" in name else ("minecraft", name)
     return f"assets/{namespace}/{folder}/{resource}{extension}"
 
 
-pack = {}
+CRAFTING_TYPES = {
+    "minecraft:stonecutting",
+    "minecraft:crafting_shaped",
+    "minecraft:crafting_shapeless",
+}
 
 
-def read(path):
-    pack[path] = assets[path].read(path)
-    return json.loads(pack[path])
+@dataclass
+class Resources:
+    assets: dict[str, ZipFile] = field(default_factory=dict)
+    recipes: dict[str, list[dict]] = field(default_factory=lambda: defaultdict(list))
+    tags: dict[str, list] = field(default_factory=dict)
+    pack: dict[str, bytes] = field(default_factory=dict)
+
+    def index(self, archive: ZipFile) -> None:
+        for path in archive.namelist():
+            if path.startswith("assets/"):
+                self.assets[path] = archive
+            elif path.endswith(".json") and "/tags/item/" in path:
+                namespace, name = path[5:-5].split("/tags/item/")
+                values = json.loads(archive.read(path))["values"]
+                self.tags.setdefault(f"{namespace}:{name}", []).extend(values)
+            elif path.endswith(".json") and "/recipe/" in path:
+                recipe = json.loads(archive.read(path))
+                result = recipe.get("result")
+                if not isinstance(result, dict) or "id" not in result:
+                    continue
+                if recipe.get("type") in CRAFTING_TYPES:
+                    self.recipes[result["id"]].append(recipe)
+
+    def collect(self, path: str) -> bytes:
+        if path not in self.assets:
+            raise FileNotFoundError(f"Missing required JAR asset {path}")
+        if path not in self.pack:
+            self.pack[path] = self.assets[path].read(path)
+        return self.pack[path]
+
+    def model_textures(self, name: str) -> dict[str, str]:
+        model = json.loads(self.collect(location(name, "models")))
+        textures = {}
+        if "parent" in model:
+            textures.update(self.model_textures(model["parent"]))
+        textures.update(model.get("textures", {}))
+        return textures
+
+    def collect_textures(self, state: dict) -> Image.Image:
+        variants = list(state.get("variants", {}).values())
+        variants.extend(part["apply"] for part in state.get("multipart", []))
+        sample = None
+        for variant in variants:
+            parts = variant if isinstance(variant, list) else [variant]
+            for part in parts:
+                for texture in self.model_textures(part["model"]).values():
+                    if texture.startswith("#"):
+                        continue
+                    data = self.collect(location(texture, "textures", ".png"))
+                    sample = Image.open(io.BytesIO(data)).convert("RGBA")
+
+        if sample is None:
+            raise ValueError(f"No texture found for {state}")
+        return sample
+
+    def inspect(self, name: str, shape: str) -> tuple[dict, Image.Image]:
+        if location(name, "models/item") not in self.assets:
+            raise ValueError(f"Missing item model for {name}")
+        if not self.recipes.get(name):
+            raise ValueError(f"No supported production recipe for {name}")
+
+        state = json.loads(self.collect(location(name, "blockstates")))
+        sample = self.collect_textures(state)
+        block = {
+            "shape": shape,
+            "state": state,
+            "recipes": self.recipes[name],
+            "placement": "single-item",
+            **classify(sample),
+        }
+        return block, sample
 
 
-def model(name):
-    data = read(location(name, "models"))
-    textures = model(data["parent"]) if "parent" in data else {}
-    textures.update(data.get("textures", {}))
-    return textures
-
-
-def classify(image):
+def classify(image: Image.Image) -> dict:
     pixels = np.asarray(image.convert("RGBA"), float) / 255
     rgb = pixels[pixels[:, :, 3] > 0.2, :3]
     linear = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
@@ -137,63 +180,88 @@ def classify(image):
     }
 
 
-blocks = {}
-samples = {}
-for family in families.values():
-    for shape, name in family.items():
-        state = read(location(name, "blockstates"))
-        assert location(name, "models/item") in assets and recipes[name], name
-        variants = list(state.get("variants", {}).values()) + [
-            part["apply"] for part in state.get("multipart", [])
-        ]
-        for variant in variants:
-            for part in variant if isinstance(variant, list) else [variant]:
-                for texture in model(part["model"]).values():
-                    if texture.startswith("#"):
-                        continue
-                    path = location(texture, "textures", ".png")
-                    pack[path] = assets[path].read(path)
-                    samples[name] = Image.open(io.BytesIO(pack[path])).convert("RGBA")
-        blocks[name] = dict(
-            shape=shape,
-            state=state,
-            recipes=recipes[name],
-            placement="single-item",
-            **classify(samples[name]),
-        )
+def contact_sheet(
+    samples: dict[str, Image.Image], blocks: dict, destination: Path
+) -> None:
+    sheet = Image.new("RGB", (960, 88 * ((len(samples) + 3) // 4)), "#252932")
+    draw = ImageDraw.Draw(sheet)
+    for i, (name, image) in enumerate(
+        sorted(samples.items(), key=lambda entry: blocks[entry[0]]["oklab"])
+    ):
+        x, y = i % 4 * 240, i // 4 * 88
+        tile = image.resize((56, 56), Image.Resampling.NEAREST)
+        sheet.paste(tile, (x, y), tile)
+        draw.text((x, y + 58), name)
+    sheet.save(destination)
 
-sheet = Image.new("RGB", (960, 88 * ((len(samples) + 3) // 4)), "#252932")
-draw = ImageDraw.Draw(sheet)
-for i, (name, image) in enumerate(
-    sorted(samples.items(), key=lambda entry: blocks[entry[0]]["oklab"])
-):
-    x, y = i % 4 * 240, i // 4 * 88
-    tile = image.resize((56, 56), Image.Resampling.NEAREST)
-    sheet.paste(tile, (x, y), tile)
-    draw.text((x, y + 58), name)
-sheet.save(output / "samples.png")
-with ZipFile(output / "pack.zip", "w", ZIP_DEFLATED) as bundle:
-    for path, data in pack.items():
-        bundle.writestr(path, data)
-used_tags = {key: values for key, values in tags.items() if key in json.dumps(blocks)}
-sources = {}
-for root in ("Create", "CreateDeco", "CreateDesignNDecor"):
-    paths = list(Path("resources", root, "src").rglob("*.java"))
-    sources[root] = [
-        p.name
-        for p in paths
-        if any(
-            word in p.read_text(errors="ignore")
-            for word in ("WindowBlock", "Schematicannon", "BrickBlock")
-        )
-    ]
-catalogue = {
-    "roles": roles,
-    "families": families,
-    "blocks": blocks,
-    "tags": used_tags,
-    "jars": [jar.name for jar in jars],
-    "sources": sources,
-}
-(output / "catalogue.json").write_text(json.dumps(catalogue, indent=2))
-print(len(blocks), "verified block items")
+
+def source_references() -> dict[str, list[str]]:
+    sources = {}
+    terms = ("WindowBlock", "Schematicannon", "BrickBlock")
+    for root in ("Create", "CreateDeco", "CreateDesignNDecor"):
+        matches = []
+        for path in sorted(Path("resources", root, "src").rglob("*.java")):
+            source = path.read_text(encoding="utf-8", errors="replace")
+            if any(term in source for term in terms):
+                matches.append(path.name)
+        sources[root] = matches
+    return sources
+
+
+def ingredient_tags(value):
+    if isinstance(value, dict):
+        if "tag" in value and isinstance(value["tag"], str):
+            yield value["tag"]
+        for child in value.values():
+            yield from ingredient_tags(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from ingredient_tags(child)
+
+
+def build_catalogue(jars: list[Path], output: Path) -> None:
+    resources = Resources()
+    families = block_families()
+    blocks = {}
+    samples = {}
+
+    with ExitStack() as archives:
+        for jar in jars:
+            resources.index(archives.enter_context(ZipFile(jar)))
+        for family in families.values():
+            for shape, name in family.items():
+                blocks[name], samples[name] = resources.inspect(name, shape)
+
+    used_tags = set(ingredient_tags(blocks))
+    catalogue = {
+        "roles": ROLES,
+        "families": families,
+        "blocks": blocks,
+        "tags": {
+            key: values for key, values in resources.tags.items() if key in used_tags
+        },
+        "jars": [jar.name for jar in jars],
+        "sources": source_references(),
+    }
+
+    output.mkdir(exist_ok=True)
+    contact_sheet(samples, blocks, output / "samples.png")
+    with ZipFile(output / "pack.zip", "w", ZIP_DEFLATED) as bundle:
+        for path, data in resources.pack.items():
+            bundle.writestr(path, data)
+    (output / "catalogue.json").write_text(
+        json.dumps(catalogue, indent=2), encoding="utf-8"
+    )
+    print(len(blocks), "verified block items")
+
+
+def main() -> None:
+    profile = Path(os.getenv("PROFILE", "resources/minefactory")).resolve()
+    default_jar = profile.parents[1] / "Install/versions/1.21.1/1.21.1.jar"
+    vanilla = Path(os.getenv("VANILLA", default_jar))
+    jars = [vanilla, *sorted((profile / "mods").glob("*.jar"))]
+    build_catalogue(jars, Path("public"))
+
+
+if __name__ == "__main__":
+    main()
