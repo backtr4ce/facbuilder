@@ -1,5 +1,5 @@
 import { chromium } from "playwright";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 
 const browser = await chromium.launch({
@@ -178,6 +178,30 @@ try {
 
   page.once("dialog", (dialog) => dialog.accept());
   await save("#export", "Rail Works.nbt");
+  const invalid = JSON.parse(await readFile("/tmp/Rail Works.json", "utf8"));
+  invalid.plan.ports.push({
+    at: [1000, 1000],
+    kind: "Pedestrian",
+    width: 2,
+    height: 3,
+    sill: 0,
+    sealed: false,
+  });
+  await page.locator("#file").setInputFiles({
+    name: "Unplaceable connection.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(invalid)),
+  });
+  await page.waitForFunction(() =>
+    document
+      .querySelector("#notice")
+      .textContent.includes("No clear wall fits"),
+  );
+  assert.doesNotMatch(
+    await page.locator("#notice").textContent(),
+    /ServerError|500/,
+  );
+  assert(await page.locator("#export").isEnabled());
   assert.deepEqual(errors, []);
   assert.match(await page.locator("#summary").innerText(), /blocks/);
 } finally {
