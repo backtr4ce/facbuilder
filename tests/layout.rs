@@ -397,3 +397,29 @@ fn seeded_window_patterns_vary_with_a_fixed_shell() {
         .collect();
     assert!(signatures.len() >= 5);
 }
+
+#[test]
+fn an_unplaceable_connection_reports_the_request_and_keeps_the_building() {
+    use facbuilder::plan::Portal;
+
+    let mut plan = workshop();
+    plan.ports.push(Portal {
+        at: Some((80, 80)),
+        kind: "Pedestrian".into(),
+        width: 2,
+        height: 3,
+        sill: 0,
+        sealed: false,
+    });
+    let catalogue = serde_json::from_str(include_str!("../public/catalogue.json")).unwrap();
+    let result = facbuilder::generate(&plan, &catalogue).unwrap();
+
+    assert!(!result.blocks.is_empty());
+    assert!(result.ports.is_empty());
+    assert!(
+        result
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("Pedestrian opening"))
+    );
+}

@@ -144,7 +144,9 @@ async function refresh(fit = false) {
     notice.textContent = warnings.join(" ");
     exportButton.disabled = result.blocks.length === 0;
   } catch (error) {
-    if (!task.signal.aborted) notice.textContent = String(error);
+    if (!task.signal.aborted)
+      notice.textContent =
+        error instanceof Error ? error.message : String(error);
   } finally {
     if (active === task) progress.hidden = true;
   }
@@ -158,8 +160,17 @@ async function exportStructure() {
     return;
   }
 
+  const unresolved =
+    displayed && editor.plan.layers.openings.enabled
+      ? editor.plan.ports.length - displayed.ports.length
+      : 0;
+  const warning =
+    unresolved > 0
+      ? `${unresolved} requested opening(s) could not be placed. `
+      : "";
   const accepted = confirm(
-    "Use a Schematicannon mode that skips air. Replace with air can erase machinery inside the footprint. Export now?",
+    warning +
+      "Use a Schematicannon mode that skips air. Replace with air can erase machinery inside the footprint. Export now?",
   );
   if (!accepted || !displayed) return;
 
@@ -179,7 +190,7 @@ async function exportStructure() {
     );
     saveFile(name + ".nbt", new Blob([bytes]));
   } catch (error) {
-    notice.textContent = String(error);
+    notice.textContent = error instanceof Error ? error.message : String(error);
   }
 }
 
@@ -236,7 +247,7 @@ file.onchange = async () => {
     filename.value = source.name.replace(/\.json$/i, "");
     await refresh(true);
   } catch (error) {
-    notice.textContent = String(error);
+    notice.textContent = error instanceof Error ? error.message : String(error);
   } finally {
     file.value = "";
   }

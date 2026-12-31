@@ -82,7 +82,13 @@ impl Construction<'_> {
         requests.sort_by_key(|request| (request.at.is_none(), -request.width));
 
         for request in requests {
-            let entrance = locate(self.layout, request, &reserved)?;
+            let entrance = match locate(self.layout, request, &reserved) {
+                Ok(entrance) => entrance,
+                Err(message) => {
+                    self.warnings.push(message);
+                    continue;
+                }
+            };
             let span = entrance.span();
             let end = (span.end + 1).min(entrance.front.wall.len());
             reserved.extend(&entrance.front.wall[span.start.saturating_sub(1)..end]);

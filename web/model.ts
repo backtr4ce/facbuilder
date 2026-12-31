@@ -116,7 +116,17 @@ export async function generate(
     signal,
   });
   if (!response.ok) {
-    throw new Error(await response.text());
+    const body = await response.text();
+    let message = body;
+    try {
+      const error = JSON.parse(body);
+      message = error.data?.ServerError?.message ?? error.message ?? body;
+    } catch {
+      // The server can also return plain text for transport errors.
+    }
+    throw new Error(
+      message || `Generation request failed (HTTP ${response.status}).`,
+    );
   }
   return response.json();
 }
