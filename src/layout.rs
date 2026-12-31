@@ -7,6 +7,8 @@ use symbios_shape::{Interpreter, Quat, Scope, Vec3, grammar::parse_statement};
 
 type ZoneMap = BTreeMap<Site, usize>;
 
+const MIN_SPAN_FOR_PITCHED_ROOF: i32 = 4;
+
 pub struct Mass {
     pub id: usize,
     pub low: Site,
@@ -100,7 +102,7 @@ fn bays(length: usize, spacing: i32) -> Result<Vec<std::ops::Range<usize>>, Stri
         .collect())
 }
 
-fn assign_zones(plan: &Plan) -> Result<ZoneMap, String> {
+fn assign_zones(plan: &Plan) -> Result<(ZoneMap, BTreeSet<usize>), String> {
     let mut inside = BTreeMap::new();
     let mut unassigned = BTreeSet::new();
     for &(x, z, id) in &plan.cells {
@@ -113,25 +115,60 @@ fn assign_zones(plan: &Plan) -> Result<ZoneMap, String> {
             inside.insert((x, z), id);
         }
     }
+    let explicit: BTreeSet<_> = inside.values().copied().collect();
+    let mut narrow = BTreeSet::new();
     let mut id = 1;
     while !unassigned.is_empty() {
-        while inside.values().any(|&i| i == id) {
+        while explicit.contains(&id) {
             id += 1;
         }
         let (minimum, maximum) = largest_rectangle(&unassigned);
+        let width = maximum.0 - minimum.0 + 1;
+        let depth = maximum.1 - minimum.1 + 1;
+        let is_narrow = width.min(depth) < MIN_SPAN_FOR_PITCHED_ROOF;
         for x in minimum.0..=maximum.0 {
             for z in minimum.1..=maximum.1 {
                 unassigned.remove(&(x, z));
-                inside.insert((x, z), id);
+                if is_narrow {
+                    narrow.insert((x, z));
+                } else {
+                    inside.insert((x, z), id);
+                }
+            }
+        }
+        if !is_narrow {
+            id += 1;
+        }
+    }
+
+    // Adjacent slivers form a single low wing with a continuous roof line.
+    let mut low_wings = BTreeSet::new();
+    while let Some(first) = narrow.pop_first() {
+        while explicit.contains(&id) {
+            id += 1;
+        }
+        low_wings.insert(id);
+        let mut pending = vec![first];
+        while let Some(site) = pending.pop() {
+            inside.insert(site, id);
+            for direction in DIRECTIONS {
+                let neighbor = step(site, direction, 1);
+                if narrow.remove(&neighbor) {
+                    pending.push(neighbor);
+                }
             }
         }
         id += 1;
     }
 
-    Ok(inside)
+    Ok((inside, low_wings))
 }
 
-fn derive_masses(plan: &Plan, inside: &ZoneMap) -> Result<BTreeMap<usize, Mass>, String> {
+fn derive_masses(
+    plan: &Plan,
+    inside: &ZoneMap,
+    low_wings: &BTreeSet<usize>,
+) -> Result<BTreeMap<usize, Mass>, String> {
     let mut groups = BTreeMap::<usize, Vec<Point<i32>>>::new();
     for (&(x, z), &id) in inside {
         groups.entry(id).or_default().push(Point::new(x, z));
@@ -159,7 +196,11 @@ fn derive_masses(plan: &Plan, inside: &ZoneMap) -> Result<BTreeMap<usize, Mass>,
             };
         }
 
-        let extra = if id == main {
+        if low_wings.contains(&id) && zone.is_none_or(|zone| zone.roof == Roof::Auto) {
+            roof = Roof::Flat;
+        }
+
+        let extra = if id == main && !low_wings.contains(&id) {
             profile.extra_courses + shell.sample(Decision::Eaves, id, 0..=4)
         } else {
             shell.sample(Decision::Eaves, id, 0..=2)
@@ -257,8 +298,8 @@ fn exposed_fronts(plan: &Plan, inside: &ZoneMap, skin: &ZoneMap) -> Result<Vec<F
 
 pub fn design(plan: &Plan) -> Result<Layout, String> {
     plan.validate()?;
-    let inside = assign_zones(plan)?;
-    let masses = derive_masses(plan, &inside)?;
+    let (inside, low_wings) = assign_zones(plan)?;
+    let masses = derive_masses(plan, &inside, &low_wings)?;
     let skin = exterior_walls(plan, &inside, &masses)?;
     let fronts = exposed_fronts(plan, &inside, &skin)?;
 

@@ -279,3 +279,36 @@ fn alternatives_change_real_geometry_without_a_three_seed_cycle() {
         .collect::<BTreeSet<_>>();
     assert_eq!(repeated, layouts[0]);
 }
+
+#[test]
+fn stepped_footprint_shares_one_low_roof_across_adjacent_slivers() {
+    let mut plan = workshop();
+    plan.cells.clear();
+    for z in 0..25 {
+        for x in 0..18 + z % 3 {
+            let zone = if x < 17 { 1 } else { 0 };
+            plan.cells.push((x, z, zone));
+        }
+    }
+    plan.layers.get_mut("roof").unwrap().seed = 2;
+    let layout = design(&plan).unwrap();
+
+    let stepped_edge: BTreeSet<_> = (8..25).map(|z| layout.inside[&(17 + z % 3, z)]).collect();
+    assert_eq!(stepped_edge.len(), 1);
+    let wing = &layout.masses[stepped_edge.first().unwrap()];
+    assert_eq!(wing.roof, Roof::Flat);
+
+    let catalogue = serde_json::from_str(include_str!("../public/catalogue.json")).unwrap();
+    let generated = facbuilder::generate(&plan, &catalogue).unwrap();
+    let roof_at_eave: BTreeSet<_> = generated
+        .blocks
+        .iter()
+        .filter(|block| block.layer == "roof" && block.pos[1] == wing.eave)
+        .map(|block| (block.pos[0], block.pos[2]))
+        .collect();
+    for (&site, &zone) in &layout.inside {
+        if zone == wing.id {
+            assert!(roof_at_eave.contains(&site));
+        }
+    }
+}

@@ -94,6 +94,7 @@ impl Construction<'_> {
             // A step between two adjacent roof surfaces needs a vertical return.
             // Open clerestories use glazing where the upper roof lifts clear.
             let mut bottom = top;
+            let mut clerestory_base = top;
             for direction in DIRECTIONS {
                 let adjacent = step(site, direction, 1);
                 let neighbor = self
@@ -104,11 +105,19 @@ impl Construction<'_> {
                 if let Some(id) = neighbor {
                     let adjacent_top = self.layout.masses[id].top(adjacent);
                     bottom = bottom.min(adjacent_top);
+                    let across_slope = if mass.along_x {
+                        direction.1 != 0
+                    } else {
+                        direction.0 != 0
+                    };
+                    if id == zone && across_slope && top - adjacent_top >= 2 {
+                        clerestory_base = clerestory_base.min(adjacent_top);
+                    }
                 }
             }
             let gable = self.layout.skin.contains_key(&site);
             if gable {
-                bottom = mass.eave;
+                bottom = bottom.min(mass.eave);
             }
             let (across, along, span) = mass.section(site);
             let high_side = mass.roof == Roof::Shed
@@ -121,7 +130,7 @@ impl Construction<'_> {
             let frame_spacing = self.plan.profile.spec().bay_width.max(3);
             for height in bottom..top {
                 let high_window = high_side && height >= top - 3 && height > mass.eave;
-                let material = if light_strip || high_window {
+                let material = if (light_strip && height >= clerestory_base) || high_window {
                     if along.rem_euclid(frame_spacing) == 0 {
                         "iron"
                     } else {
@@ -135,7 +144,13 @@ impl Construction<'_> {
                 self.place("roof", site, height, material, Shape::Full);
             }
 
-            self.place("roof", site, top, "roof", roof_shape(mass, site));
+            self.place(
+                "roof",
+                site,
+                top,
+                "roof",
+                roof_shape(self.layout, mass, site),
+            );
             if gable && mass.roof == Roof::Flat {
                 self.place("roof", site, top + 1, "trim", Shape::Slab { upper: false });
             }
@@ -145,7 +160,8 @@ impl Construction<'_> {
             let mass = &self.layout.masses[&front.zone];
             for &site in &front.wall {
                 let verge = step(site, front.outward, 1);
-                if self.exterior(verge) {
+                // Tiny disconnected verges on stepped edges read as stray roof tiles.
+                if front.wall.len() >= 3 && self.exterior(verge) {
                     let edge = Shape::Slab { upper: false };
                     self.place("roof", verge, mass.top(site), "roof", edge);
                 }
@@ -155,13 +171,17 @@ impl Construction<'_> {
     }
 }
 
-fn roof_shape(mass: &Mass, site: Site) -> Shape {
+fn roof_shape(layout: &crate::layout::Layout, mass: &Mass, site: Site) -> Shape {
     let across = if mass.along_x { (0, 1) } else { (1, 0) };
     let elevation = mass.top(site);
 
     for direction in [across, (-across.0, -across.1)] {
         let adjacent = step(site, direction, 1);
-        if mass.top(adjacent) == elevation + 1 {
+        let neighbor = layout
+            .inside
+            .get(&adjacent)
+            .or_else(|| layout.skin.get(&adjacent));
+        if neighbor == Some(&mass.id) && mass.top(adjacent) == elevation + 1 {
             return Shape::Stair {
                 facing: direction,
                 inverted: false,
