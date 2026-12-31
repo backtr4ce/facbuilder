@@ -26,11 +26,19 @@ ROLES = {
         "create:cut_andesite_bricks",
     ],
     "roof": [
+        "create:cut_deepslate_bricks",
+        "dndecor:cut_blackstone_bricks",
         "minecraft:deepslate_tiles",
         "minecraft:deepslate_bricks",
         "minecraft:polished_blackstone_bricks",
     ],
-    "trim": ["minecraft:sandstone", "minecraft:stone_bricks", "minecraft:bricks"],
+    "trim": [
+        "create:cut_limestone_bricks",
+        "createdeco:pearl_bricks",
+        "minecraft:sandstone",
+        "minecraft:stone_bricks",
+        "minecraft:bricks",
+    ],
     "glass": [
         "createdeco:iron_window",
         "create:ornate_iron_window",
@@ -38,6 +46,7 @@ ROLES = {
     ],
     "iron": [
         "create:industrial_iron_block",
+        "dndecor:industrial_plating_block",
         "minecraft:polished_blackstone",
         "minecraft:iron_block",
         "bellsandwhistles:metro_casing",

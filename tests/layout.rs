@@ -119,7 +119,7 @@ fn placement_checks_the_final_result_after_manual_edits() {
         },
     );
     let blocks = building.finish().unwrap();
-    assert_eq!(blocks[0].id, "minecraft:deepslate_tile_stairs");
+    assert_eq!(blocks[0].id, "create:cut_deepslate_brick_stairs");
     assert_eq!(blocks[0].properties["facing"], "east");
 
     plan.edits.push(Block {
