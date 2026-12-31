@@ -1,0 +1,16 @@
+{
+  "dependencies": {
+    "@tailwindcss/cli": "4.3.5",
+    "block-model-renderer": "3.4.0",
+    "esbuild": "0.28.2",
+    "playwright": "1.66.1",
+    "tailwindcss": "4.3.5",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@taplo/cli": "0.7.0",
+    "prettier": "3.10.3"
+  },
+  "private": true,
+  "packageManager": "npm@11.9.0"
+}
