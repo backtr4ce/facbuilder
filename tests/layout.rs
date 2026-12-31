@@ -231,3 +231,51 @@ fn edited_multipart_states_follow_neighbors_and_block_permissions() {
     let rejected = facbuilder::generate(&plan, &catalogue);
     assert!(rejected.err().unwrap().contains("permitted material"));
 }
+
+#[test]
+fn alternatives_change_real_geometry_without_a_three_seed_cycle() {
+    let catalogue = serde_json::from_str(include_str!("../public/catalogue.json")).unwrap();
+    let mut plan = workshop();
+    plan.layers.get_mut("openings").unwrap().amount = 100;
+    plan.layers.get_mut("roof").unwrap().amount = 2;
+
+    let mut layouts = Vec::new();
+    for seed in 0..24 {
+        for layer in plan.layers.values_mut() {
+            layer.seed = seed;
+        }
+
+        let design = facbuilder::generate(&plan, &catalogue).unwrap();
+        let structure: BTreeSet<_> = design
+            .blocks
+            .iter()
+            .filter(|block| matches!(block.layer.as_str(), "shell" | "roof" | "openings"))
+            .map(|block| (block.pos, block.layer.clone()))
+            .collect();
+        assert!(
+            !layouts.contains(&structure),
+            "repeated layout at seed {seed}"
+        );
+        if seed >= 3 {
+            let earlier = &layouts[seed as usize - 3];
+            let changes = structure.symmetric_difference(earlier).count();
+            assert!(
+                changes > structure.len() / 10,
+                "only {changes} changes at seed {seed}"
+            );
+        }
+        layouts.push(structure);
+    }
+
+    for layer in plan.layers.values_mut() {
+        layer.seed = 0;
+    }
+    let replay = facbuilder::generate(&plan, &catalogue).unwrap();
+    let repeated = replay
+        .blocks
+        .into_iter()
+        .filter(|block| matches!(block.layer.as_str(), "shell" | "roof" | "openings"))
+        .map(|block| (block.pos, block.layer))
+        .collect::<BTreeSet<_>>();
+    assert_eq!(repeated, layouts[0]);
+}

@@ -13,6 +13,8 @@ pub fn step(start: Site, direction: Site, distance: i32) -> Site {
 pub enum Roof {
     Auto,
     Gable,
+    DoubleGable,
+    Gambrel,
     Shed,
     Monitor,
     Sawtooth,
@@ -33,7 +35,7 @@ pub enum Profile {
 pub struct ProfileSpec {
     pub bay_width: i32,
     pub extra_courses: i32,
-    pub roofs: [Roof; 2],
+    pub roofs: [Roof; 4],
     pub stacks: usize,
 }
 
@@ -42,13 +44,13 @@ impl Profile {
     pub fn spec(self) -> ProfileSpec {
         use Roof::*;
         let (bay_width, extra_courses, roofs, stacks) = match self {
-            Self::Manufacturing => (6, 3, [Monitor, Gable], 1),
-            Self::Steam => (5, 5, [Gable, Monitor], 2),
-            Self::Refinery => (4, 6, [Flat, Shed], 3),
-            Self::Sawmill => (7, 2, [Shed, Sawtooth], 1),
-            Self::Warehouse => (5, 4, [Gable, Flat], 0),
-            Self::Railway => (8, 4, [Monitor, Sawtooth], 0),
-            Self::Service => (4, 1, [Gable, Shed], 0),
+            Self::Manufacturing => (6, 3, [Monitor, Gable, Sawtooth, DoubleGable], 1),
+            Self::Steam => (5, 5, [Gable, Monitor, Gambrel, DoubleGable], 2),
+            Self::Refinery => (4, 6, [Flat, Shed, Sawtooth, Monitor], 3),
+            Self::Sawmill => (7, 2, [Shed, Sawtooth, Monitor, Gable], 1),
+            Self::Warehouse => (5, 4, [Gable, Flat, Gambrel, DoubleGable], 0),
+            Self::Railway => (8, 4, [Monitor, Sawtooth, DoubleGable, Gable], 0),
+            Self::Service => (4, 1, [Gable, Shed, Flat, Gambrel], 0),
         };
 
         ProfileSpec {

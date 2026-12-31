@@ -1,6 +1,7 @@
 use crate::construction::{Construction, Shape};
 use crate::layout::{Front, Layout};
 use crate::plan::{Portal, Profile, Site, step};
+use crate::variation::Decision;
 use std::collections::BTreeSet;
 
 struct Entrance<'a> {
@@ -97,8 +98,8 @@ impl Construction<'_> {
             }
 
             for (ordinal, bay) in front.bays.iter().enumerate() {
-                let phase = (ordinal as u32 * 37).wrapping_add(settings.seed.wrapping_mul(53));
-                if phase % 100 >= settings.amount.clamp(0, 100) as u32 {
+                let coverage = settings.sample(Decision::Glazing, ordinal, 0..=99);
+                if coverage >= settings.amount.clamp(0, 100) {
                     continue;
                 }
 
@@ -115,7 +116,8 @@ impl Construction<'_> {
                     Profile::Railway | Profile::Sawmill => 5,
                     _ => 3,
                 };
-                let width = panel.len().min(preferred + (settings.seed % 2) as usize);
+                let variation = settings.sample(Decision::OpeningWidth, front.zone, -1..=1);
+                let width = panel.len().min((preferred + variation).max(2) as usize);
                 let offset = (panel.len() - width) / 2;
                 let window = &panel[offset..offset + width];
                 self.window(front, window, sill, height);

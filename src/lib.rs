@@ -5,6 +5,7 @@ pub mod layout;
 mod openings;
 pub mod plan;
 mod structure;
+mod variation;
 
 mod footprint;
 

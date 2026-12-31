@@ -1,5 +1,6 @@
 use crate::construction::{Construction, Shape};
 use crate::plan::{Profile, Site, step};
+use crate::variation::Decision;
 use std::collections::BTreeSet;
 
 impl Construction<'_> {
@@ -26,7 +27,7 @@ impl Construction<'_> {
 
             if floor.enabled {
                 let spacing = floor.amount.max(2);
-                let offset = (floor.seed % spacing as u32) as i32;
+                let offset = floor.sample(Decision::FloorJoint, *zone, 0..=spacing - 1);
                 let joint = (along + offset).rem_euclid(spacing) == 0;
                 let role = if joint { "base" } else { "wood" };
                 self.place("floor", site, -1, role, Shape::Full);
@@ -43,7 +44,7 @@ impl Construction<'_> {
                 if tie <= underside {
                     self.place("supports", site, tie, material, Shape::Full);
                     let period = supports.amount.max(2);
-                    let phase = (supports.seed % period as u32) as i32;
+                    let phase = supports.sample(Decision::Truss, *zone, 0..=period - 1);
                     let distance = (across + phase).rem_euclid(period);
                     let brace = distance.min(period - distance);
                     if tie + brace <= underside {
@@ -75,7 +76,7 @@ impl Construction<'_> {
                 });
                 if boundary {
                     let bottom = (mass.eave - divider.amount).max(self.plan.clearance);
-                    let spacing = 3 + (divider.seed % 3) as i32;
+                    let spacing = divider.sample(Decision::Partition, *zone, 3..=7);
                     let mullion = (across + along).rem_euclid(spacing) == 0;
                     let role = if mullion { "iron" } else { "glass" };
                     for height in bottom..mass.eave {
@@ -103,13 +104,22 @@ impl Construction<'_> {
         } else {
             mass.high.1 - mass.low.1
         };
+        let span = if mass.along_x {
+            mass.high.1 - mass.low.1
+        } else {
+            mass.high.0 - mass.low.0
+        };
+        let available = (length - 4 - 5 * (count as i32 - 1)).max(0);
+        let first = 2 + details.sample(Decision::StackPosition, 0, 0..=available);
+        let far_side = details.sample(Decision::StackPosition, 1, 0..=1) == 1;
+        let across = if far_side { span - 2 } else { 2 };
         for index in 0..count {
-            let along = if details.seed % 2 == 0 {
-                2 + index as i32 * 5
+            let along = first + index as i32 * 5;
+            let offset = if mass.along_x {
+                (along, across)
             } else {
-                length - 2 - index as i32 * 5
+                (across, along)
             };
-            let offset = if mass.along_x { (along, 2) } else { (2, along) };
             let center = step(mass.low, offset, 1);
             let mut footprint = Vec::new();
             for x in -1..=1 {
@@ -125,7 +135,8 @@ impl Construction<'_> {
                     .push("A stack was omitted because its roof seat is too small.".into());
                 continue;
             }
-            let height = mass.top(center) + details.amount.max(4);
+            let crown = details.sample(Decision::StackCrown, index, 0..=3);
+            let height = mass.top(center) + details.amount.max(4) + crown;
             self.chimney(center, &footprint, height);
         }
     }

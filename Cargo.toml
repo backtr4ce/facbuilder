@@ -21,3 +21,5 @@ serde_json = "1.0.158"
 dioxus = { version = "0.7.10", features = ["fullstack", "ssr"] }
 tower-http = { version = "0.7.1", features = ["fs"] }
 tokio = { version = "1.55.1", features = ["full"] }
+rand = "0.10.5"
+rand_pcg = "0.10.3"

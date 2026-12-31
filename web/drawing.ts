@@ -12,7 +12,16 @@ const connectionSizes: Record<string, Site> = {
   Custom: [3, 3],
 };
 
-const roofs = ["Auto", "Gable", "Shed", "Monitor", "Sawtooth", "Flat"];
+const roofs = [
+  "Auto",
+  "Gable",
+  "DoubleGable",
+  "Gambrel",
+  "Shed",
+  "Monitor",
+  "Sawtooth",
+  "Flat",
+];
 const colors = ["#a7c6b9", "#c3c7e1", "#f3cc92", "#dda49e", "#c9d5a4"];
 
 export class Drawing {

@@ -1,12 +1,15 @@
 use crate::construction::{Construction, Shape};
 use crate::layout::Mass;
 use crate::plan::{DIRECTIONS, Profile, Roof, Site, step};
+use crate::variation::Decision;
 
 impl Construction<'_> {
     /// Continuous masonry closes the diagonal corners between facade runs.
     pub fn masonry(&mut self) {
         let foundation = self.plan.layer("foundation");
         let courses = foundation.amount.max(1);
+        let plinth_style = foundation.sample(Decision::Plinth, 0, 0..=3);
+        let cornice_style = self.plan.layer("shell").sample(Decision::Cornice, 0, 0..=2);
         let (pier_material, cornice) = match self.plan.profile {
             Profile::Sawmill => ("wood", "wood"),
             Profile::Railway => ("iron", "roof"),
@@ -19,7 +22,7 @@ impl Construction<'_> {
             let mass = &self.layout.masses[zone];
             for height in 0..mass.eave {
                 if foundation.enabled && height < courses {
-                    let cap = height == courses - 1 && foundation.seed % 2 == 1;
+                    let cap = height == courses - 1 && plinth_style == 1;
                     let material = if cap { "trim" } else { "base" };
                     self.place("foundation", site, height, material, Shape::Full);
                 } else {
@@ -58,15 +61,21 @@ impl Construction<'_> {
                     self.place("shell", projection, eave - 2, cornice, corbel);
                 }
 
-                self.place("shell", projection, eave - 1, cornice, corbel);
+                let molding = match cornice_style {
+                    0 => corbel,
+                    1 => Shape::Slab { upper: true },
+                    _ => Shape::Full,
+                };
+                self.place("shell", projection, eave - 1, cornice, molding);
                 if matches!(self.plan.profile, Profile::Warehouse) && eave >= 11 {
                     self.place("shell", projection, 6, "wood", Shape::Slab { upper: true });
                 }
                 if foundation.enabled && !pier {
                     let plinth = Shape::Slab {
-                        upper: foundation.seed % 2 == 1,
+                        upper: plinth_style >= 2,
                     };
-                    self.place("foundation", projection, 0, "trim", plinth);
+                    let ledge = if plinth_style == 3 { "roof" } else { "trim" };
+                    self.place("foundation", projection, 0, ledge, plinth);
                 }
             }
         }
@@ -102,7 +111,12 @@ impl Construction<'_> {
                 bottom = mass.eave;
             }
             let (across, along, span) = mass.section(site);
-            let high_side = mass.roof == Roof::Shed && across >= span;
+            let high_side = mass.roof == Roof::Shed
+                && (if mass.reverse {
+                    across <= 0
+                } else {
+                    across >= span
+                });
             let light_strip = !gable && matches!(mass.roof, Roof::Monitor | Roof::Sawtooth);
             let frame_spacing = self.plan.profile.spec().bay_width.max(3);
             for height in bottom..top {

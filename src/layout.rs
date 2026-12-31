@@ -1,5 +1,6 @@
 use crate::footprint::largest_rectangle;
 use crate::plan::{DIRECTIONS, Plan, Roof, Site, step};
+use crate::variation::Decision;
 use geo::{BoundingRect, MultiPoint, Point};
 use std::collections::{BTreeMap, BTreeSet};
 use symbios_shape::{Interpreter, Quat, Scope, Vec3, grammar::parse_statement};
@@ -14,6 +15,8 @@ pub struct Mass {
     pub roof: Roof,
     pub along_x: bool,
     pub pitch: i32,
+    pub ridge_width: i32,
+    pub reverse: bool,
 }
 impl Mass {
     pub fn section(&self, p: Site) -> (i32, i32, i32) {
@@ -28,11 +31,25 @@ impl Mass {
     pub fn rise(&self, p: Site) -> i32 {
         let (across, _, span) = self.section(p);
         let edge = across.min(span - across).max(0);
+        let across = if self.reverse { span - across } else { across };
         match self.roof {
             Roof::Shed => across.clamp(0, span) / (self.pitch + 1),
             Roof::Sawtooth => across.clamp(0, span).rem_euclid(3 * self.pitch + 1) / self.pitch,
             Roof::Monitor => {
-                (edge / self.pitch).min(3) + if (across * 2 - span).abs() <= 3 { 2 } else { 0 }
+                (edge / self.pitch).min(3)
+                    + if (across * 2 - span).abs() <= self.ridge_width {
+                        2
+                    } else {
+                        0
+                    }
+            }
+            Roof::Gambrel => {
+                let knee = (span / 6).clamp(1, 4);
+                edge.min(knee) + (edge - knee).max(0) / (self.pitch + 1)
+            }
+            Roof::DoubleGable => {
+                let valley = (across - span / 2).abs();
+                edge.min(valley) / self.pitch
             }
             Roof::Flat => 0,
             _ => edge / self.pitch,
@@ -125,21 +142,29 @@ fn derive_masses(plan: &Plan, inside: &ZoneMap) -> Result<BTreeMap<usize, Mass>,
     for (id, points) in groups {
         let bounds = MultiPoint(points).bounding_rect().unwrap();
         let zone = plan.zones.get(&id);
-        let seed = plan.layer("roof").seed as usize;
-        let mut roof = zone.map_or(Roof::Auto, |z| z.roof);
+        let roof_settings = plan.layer("roof");
+        let shell = plan.layer("shell");
+        let mut roof = zone.map_or(Roof::Auto, |zone| zone.roof);
         if roof == Roof::Auto {
-            roof = if id == main {
-                profile.roofs[seed % 2]
+            let styles = if id == main {
+                profile.roofs
             } else {
-                [Roof::Shed, Roof::Gable, Roof::Flat][(id % 3 + seed) % 3]
+                [Roof::Flat, Roof::Shed, Roof::Gable, Roof::Gambrel]
+            };
+            let choice = roof_settings.sample(Decision::RoofForm, id, 0..=3);
+            roof = if roof_settings.seed == 0 {
+                styles[0]
+            } else {
+                styles[choice as usize]
             };
         }
-        let mut eave = plan.clearance
-            + if id == main {
-                profile.extra_courses + (plan.layer("shell").seed % 3) as i32
-            } else {
-                1
-            };
+
+        let extra = if id == main {
+            profile.extra_courses + shell.sample(Decision::Eaves, id, 0..=4)
+        } else {
+            shell.sample(Decision::Eaves, id, 0..=2)
+        };
+        let mut eave = plan.clearance + extra;
         if let Some(z) = zone
             && z.height > 0
         {
@@ -157,7 +182,9 @@ fn derive_masses(plan: &Plan, inside: &ZoneMap) -> Result<BTreeMap<usize, Mass>,
                 eave,
                 roof,
                 along_x: bounds.width() >= bounds.height(),
-                pitch: plan.layer("roof").amount.max(1),
+                pitch: roof_settings.amount.max(1),
+                ridge_width: roof_settings.sample(Decision::RidgeWidth, id, 2..=6),
+                reverse: roof_settings.sample(Decision::RoofDirection, id, 0..=1) == 1,
             },
         );
     }
@@ -194,11 +221,8 @@ fn exterior_walls(
 
 fn exposed_fronts(plan: &Plan, inside: &ZoneMap, skin: &ZoneMap) -> Result<Vec<Front>, String> {
     let mut fronts = vec![];
-    let rhythm = (plan.profile.spec().bay_width
-        + plan.layer("shell").amount
-        + (plan.layer("shell").seed % 3) as i32
-        - 1)
-    .max(3);
+    let shell = plan.layer("shell");
+    let base_width = plan.profile.spec().bay_width + shell.amount;
     for outward in DIRECTIONS {
         let tangent = (-outward.1, outward.0);
         let mut edges: BTreeSet<_> = inside
@@ -216,6 +240,8 @@ fn exposed_fronts(plan: &Plan, inside: &ZoneMap, skin: &ZoneMap) -> Result<Vec<F
                 wall.push(p);
                 p = step(p, tangent, 1);
             }
+            let adjustment = shell.sample(Decision::BayWidth, zone, -1..=2);
+            let rhythm = (base_width + adjustment).max(4);
             fronts.push(Front {
                 bays: bays(wall.len(), rhythm)?,
                 wall,

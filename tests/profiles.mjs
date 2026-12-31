@@ -22,6 +22,15 @@ try {
     await page.locator("#fit").click();
     await page.screenshot({ path: `/tmp/${name}.png` });
   }
+  await profile.selectOption("Manufacturing");
+  await page.locator("#progress").waitFor({ state: "hidden" });
+  for (let seed = 0; seed < 6; seed++) {
+    if (seed > 0) await page.locator("#generate").click();
+    await page.locator("#progress").waitFor({ state: "hidden" });
+    await page.locator("#fit").click();
+    assert.equal(await page.locator("#notice").innerText(), "");
+    await page.screenshot({ path: `/tmp/seed-${seed}.png` });
+  }
   assert.deepEqual(failures, []);
 } finally {
   await browser.close();
