@@ -1,72 +1,95 @@
-import { generate, initialPlan } from "./model";
+import { element, saveFile } from "./controls";
+import { Editor } from "./editor";
+import { generate, type Design, type Plan } from "./model";
+import { settings } from "./settings";
 import { Viewport } from "./viewport";
 
-function element<T extends HTMLElement = HTMLElement>(id: string): T {
-  const node = document.getElementById(id);
-  if (!node) throw new Error(`Missing control ${id}`);
-  return node as T;
-}
-
-const plan = initialPlan();
+const editor = new Editor();
 const viewport = new Viewport(element("view"));
-const profile = element<HTMLSelectElement>("profile");
-const profiles = [
-  "Manufacturing",
-  "Steam",
-  "Refinery",
-  "Sawmill",
-  "Warehouse",
-  "Railway",
-  "Service",
-];
-for (const name of profiles) profile.add(new Option(name));
-
+const notice = element("notice");
+const filename = element<HTMLInputElement>("name");
+const file = element<HTMLInputElement>("file");
+const undo = element<HTMLButtonElement>("undo");
+const redo = element<HTMLButtonElement>("redo");
+const exportButton = element<HTMLButtonElement>("export");
 let active: AbortController | undefined;
+let displayed: Design | undefined;
 
-function download(data: string) {
-  const name = element<HTMLInputElement>("name").value.trim();
-  if (!name || /[^a-zA-Z0-9 _-]/.test(name)) {
-    throw new Error(
-      "Use letters, digits, spaces, hyphens or underscores in the filename.",
-    );
-  }
-  const bytes = Uint8Array.from(atob(data), (character) =>
-    character.charCodeAt(0),
-  );
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([bytes]));
-  link.download = name + ".nbt";
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+function update(change: (draft: Plan) => void) {
+  editor.change(change);
+  void refresh();
 }
 
-async function refresh(exportFile = false) {
+function controls() {
+  undo.disabled = !editor.canUndo;
+  redo.disabled = !editor.canRedo;
+  settings(editor, update, () => refresh());
+}
+
+function changedLayers(previous: Design, current: Design): string[] {
+  const old = new Map(
+    previous.blocks.map((block) => [block.pos.join(), block]),
+  );
+  const changed = new Set<string>();
+  for (const block of current.blocks) {
+    const key = block.pos.join();
+    const before = old.get(key);
+    if (
+      !before ||
+      before.id !== block.id ||
+      before.layer !== block.layer ||
+      JSON.stringify(before.properties) !== JSON.stringify(block.properties)
+    ) {
+      changed.add(block.layer);
+      if (before) changed.add(before.layer);
+    }
+    old.delete(key);
+  }
+  for (const removed of old.values()) changed.add(removed.layer);
+  return [...changed];
+}
+
+async function refresh(fit = false) {
   active?.abort();
   const task = new AbortController();
   active = task;
+  controls();
 
   const progress = element("progress");
-  const notice = element("notice");
   const stage = element("stage");
   progress.hidden = false;
   notice.textContent = "";
+  exportButton.disabled = true;
   stage.textContent = "Designing…";
-  plan.profile = profile.value;
 
   try {
-    const result = await generate(plan, task.signal, exportFile);
+    const result = await generate(editor.plan, task.signal);
+    const warnings = result.warnings;
+    if (displayed) {
+      const changes = changedLayers(displayed, result);
+      const affected = changes.filter((key) => editor.plan.layers[key]?.locked);
+      if (affected.length) {
+        warnings.push(
+          `Changed dependencies affect locked settings for ${affected.join(", ")}.`,
+        );
+      }
+      element("changes").textContent = changes.length
+        ? `Updated ${changes.join(", ")}`
+        : "";
+    }
     await viewport.show(
       result.blocks,
       task.signal,
       (text) => {
         stage.textContent = text;
       },
-      true,
+      fit || !displayed,
     );
+    displayed = result;
     element("summary").textContent =
       `${result.blocks.length.toLocaleString()} blocks`;
-    notice.textContent = result.warnings.join(" ");
-    if (result.nbt) download(result.nbt);
+    notice.textContent = warnings.join(" ");
+    exportButton.disabled = result.blocks.length === 0;
   } catch (error) {
     if (!task.signal.aborted) notice.textContent = String(error);
   } finally {
@@ -74,8 +97,78 @@ async function refresh(exportFile = false) {
   }
 }
 
+async function exportStructure() {
+  const name = filename.value.trim();
+  if (!name || /[^a-zA-Z0-9 _-]/.test(name)) {
+    notice.textContent =
+      "Use letters, digits, spaces, hyphens or underscores in the filename.";
+    return;
+  }
+
+  const accepted = confirm(
+    "Use a Schematicannon mode that skips air. Replace with air can erase machinery inside the footprint. Export now?",
+  );
+  if (!accepted || !displayed) return;
+
+  try {
+    const result = await generate(
+      editor.plan,
+      new AbortController().signal,
+      true,
+    );
+    if (!result.nbt || changedLayers(displayed, result).length) {
+      throw new Error(
+        "The design changed. Review the preview before exporting.",
+      );
+    }
+    const bytes = Uint8Array.from(atob(result.nbt), (character) =>
+      character.charCodeAt(0),
+    );
+    saveFile(name + ".nbt", new Blob([bytes]));
+  } catch (error) {
+    notice.textContent = String(error);
+  }
+}
+
 element("fit").onclick = () => viewport.fit();
-element("generate").onclick = () => refresh();
-element("export").onclick = () => refresh(true);
-element("cancel").onclick = () => active?.abort();
-void refresh();
+element("generate").onclick = () => {
+  editor.alternative();
+  void refresh();
+};
+exportButton.onclick = exportStructure;
+element("cancel").onclick = () => {
+  active?.abort();
+  notice.textContent = "Preview cancelled. Undo or change settings to resume.";
+};
+undo.onclick = () => {
+  editor.undo();
+  void refresh();
+};
+redo.onclick = () => {
+  editor.redo();
+  void refresh();
+};
+element("save").onclick = () => {
+  const data = JSON.stringify(editor.project, null, 2);
+  saveFile(
+    filename.value + ".json",
+    new Blob([data], { type: "application/json" }),
+  );
+};
+element("open").onclick = () => file.click();
+file.onchange = async () => {
+  const source = file.files?.[0];
+  if (!source) return;
+  try {
+    const project = JSON.parse(await source.text());
+    await generate(project.plan, new AbortController().signal);
+    editor.open(project);
+    filename.value = source.name.replace(/\.json$/i, "");
+    await refresh(true);
+  } catch (error) {
+    notice.textContent = String(error);
+  } finally {
+    file.value = "";
+  }
+};
+void refresh(true);

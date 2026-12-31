@@ -137,3 +137,49 @@ footer {
     padding: 8px;
   }
 }
+
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: end;
+  margin: 10px 0;
+}
+
+.row > * {
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+}
+
+.toggle {
+  display: flex;
+  flex-direction: row-reverse;
+  justify-content: start;
+  align-items: center;
+  gap: 8px;
+}
+
+input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+
+details {
+  border-bottom: 1px solid var(--line);
+}
+
+summary {
+  cursor: pointer;
+  padding: 10px 0;
+  font-weight: 600;
+}
+
+fieldset:disabled {
+  opacity: 0.55;
+}
+
+aside h2 {
+  margin-top: 20px;
+  font-size: 1.45rem;
+}

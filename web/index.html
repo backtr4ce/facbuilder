@@ -16,19 +16,26 @@
       </svg>
       <h1>Foundry</h1>
       <span class="grow"></span>
+      <button id="undo">Undo</button>
+      <button id="redo">Redo</button>
+      <button id="open">Open</button>
+      <input hidden type="file" id="file" accept=".json" />
+      <button id="save">Save</button>
       <button id="fit">Fit view</button>
       <button id="export" class="primary">Export .nbt</button>
     </header>
     <main>
       <aside>
-        <h2>Building</h2>
-        <label
-          >Profile
-          <select id="profile"></select
-        ></label>
-        <label>Structure name <input id="name" value="Union Works" /></label>
-        <button id="generate" class="primary w-full">Generate</button>
         <p id="notice" role="alert"></p>
+        <label>Structure name <input id="name" value="Union Works" /></label>
+        <div id="settings"></div>
+        <div class="row">
+          <button id="generate" class="primary">New alternative</button>
+        </div>
+        <div id="alternatives"></div>
+        <small id="changes"></small>
+        <h2>Layers</h2>
+        <div id="layers"></div>
       </aside>
       <section id="workspace">
         <div id="view"></div>
