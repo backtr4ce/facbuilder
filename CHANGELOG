@@ -1,0 +1,78 @@
+= Changelog
+:toc:
+:toclevels: 2
+
+All notable changes to this project are documented here.
+
+== Unreleased
+
+=== Architecture
+
+* Architecture: derives halls, annexes and facade bays from irregular interiors
+* Architecture: resolves palette variants and checks final placement constraints
+* Architecture: builds masonry bays, plinths and stepped roof surfaces
+* Architecture: reserves clear connections and adapts neighboring industrial window bays
+* Architecture: coordinates trusses, flooring, high partitions and chimney seats
+* Architecture: distinguishes workshop entrances, mill clerestories and warehouse bays
+* Architecture: replaces short seed cycles with independent draws for each design decision
+* Architecture: fits windows into remaining panels beside framed entrances
+* Architecture: closes uneven roof joins and groups narrow adjoining roof sections
+* Architecture: places configurable groups of roof or detached chimneys
+* Architecture: varies window compositions and adds shaded brick courses
+* Architecture: leaves excluded corner cells empty and identifies blocked wall edges
+* Architecture: honors exclusions along interior edges without rejecting the design
+* Architecture: gives facade bays more depth with modeled belt courses and pier bases
+* Architecture: fits compact chimneys when a three-block stack has no clear seat
+* Architecture: keeps roof blocks under chimneys in the roof layer
+
+
+=== Editor
+
+* Editor: adds layer controls, alternative comparison and editable project history
+* Editor: supports drawing irregular interiors, zoning and connection annotations
+* Editor: adds block selection, region edits and cutaway inspection
+* Editor: navigates alternatives with previous and next controls
+* Editor: preserves locked layer placements and reports attachment conflicts
+* Editor: starts a fresh alternative sequence after configuration changes
+* Editor: applies typed layer seeds explicitly and validates the full range
+* Editor: keeps the preview available and explains unplaceable connections
+* Editor: prevents manual connections on interior, excluded and empty plan cells
+* Editor: copies and opens editable projects as base64 design codes
+* Editor: reflects applied block replacements in the selection inspector
+* Editor: groups project commands in a compact header menu
+* Editor: rejects impossible configuration changes while keeping the last valid design
+
+
+=== Export
+
+* Export: writes sparse gzip structures with indexed block states and upload checks
+
+
+=== Materials
+
+* Materials: adds palette restrictions, item counts and recipe input estimates
+* Materials: verifies state variants, permitted families and multipart connections
+* Materials: uses verified create roofing and limestone moldings with more deco options
+
+
+=== Res
+
+* Res: adds gitignore for symlinks
+* Res: adds gitignore for create symlink
+* Res: builds recipe-checked block catalogue and contact sheet from local jars
+* Res: separates jar inspection from catalogue and contact sheet generation
+* Res: replaces pillow with audited headless opencv for texture analysis
+* Res: adds improvement plan
+
+
+=== Server
+
+* Server: exposes headless dioxus generation and download on loopback
+* Server: exposes design generation, inspection and schematic export via local mcp
+
+
+=== Viewport
+
+* Viewport: renders installed block models with three.js and exports named schematics
+
+
