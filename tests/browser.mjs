@@ -132,6 +132,32 @@ try {
   assert(floor(locked).length > 0);
   assert(await page.locator("#floor fieldset input").first().isDisabled());
 
+  const allowance = page.getByLabel("Wall allowance", { exact: true });
+  await allowance.fill("5");
+  await allowance.press("Tab");
+  await settle();
+  await page.locator("#details > summary").click();
+  const count = page.getByLabel("Chimney count (0 uses profile)", {
+    exact: true,
+  });
+  await count.fill("2");
+  await count.press("Tab");
+  await settle();
+  const detachedResponse = page.waitForResponse((response) =>
+    response.url().endsWith("/api/design"),
+  );
+  await page.locator("#details select").selectOption("Beside building");
+  const detached = await (await detachedResponse).json();
+  await settle();
+  assert.equal(
+    detached.blocks.filter(
+      (block) => block.layer === "details" && block.pos[1] === 0,
+    ).length,
+    18,
+  );
+  await page.locator("#fit").click();
+  await page.screenshot({ path: "/tmp/detached.png" });
+
   await page.locator("#name").fill("Rail Works");
   await save("#save", "Rail Works.json");
   const next = await designAfter("#next-alternative");
