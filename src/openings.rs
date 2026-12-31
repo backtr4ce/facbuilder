@@ -186,11 +186,15 @@ impl Construction<'_> {
     fn window(&mut self, front: &Front, window: &[Site], sill: i32, height: i32) {
         let tangent = (-front.outward.1, front.outward.0);
         for (index, &site) in window.iter().enumerate() {
+            let outside = step(site, front.outward, 1);
+            let projects = self.exterior(outside);
             for level in sill..sill + height {
                 self.place("openings", site, level, "glass", Shape::Full);
+                if projects {
+                    self.remove(outside, level);
+                }
             }
-            let outside = step(site, front.outward, 1);
-            if !self.exterior(outside) {
+            if !projects {
                 continue;
             }
             let ledge = Shape::Slab { upper: true };

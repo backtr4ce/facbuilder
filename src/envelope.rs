@@ -42,6 +42,8 @@ impl Construction<'_> {
 
         for front in &self.layout.fronts {
             let eave = self.layout.masses[&front.zone].eave;
+            let lower_band = (eave / 3).max(courses + 1);
+            let spring_line = (eave * 2 / 3).max(lower_band + 2);
             let inward = (-front.outward.0, -front.outward.1);
             let corbel = Shape::Stair {
                 facing: inward,
@@ -62,12 +64,36 @@ impl Construction<'_> {
 
                 if pier {
                     for height in 0..eave {
-                        let material = if height == 0 { "base" } else { pier_material };
+                        let material = match height {
+                            0..=1 if self.plan.complexity > 0 => "base",
+                            0 => "base",
+                            height if self.plan.complexity > 0 && height == lower_band => "trim",
+                            height if self.plan.complexity > 1 && height == spring_line => "trim",
+                            _ => pier_material,
+                        };
                         self.place("shell", projection, height, material, Shape::Full);
                     }
                     self.place("shell", projection, eave - 2, "trim", Shape::Full);
                 } else if self.plan.complexity >= 2 && index % 2 == 0 {
                     self.place("shell", projection, eave - 2, cornice, corbel);
+                }
+
+                if self.plan.complexity > 0 && !pier && eave >= 8 {
+                    let band = match brickwork {
+                        0 | 3 => Some((lower_band, "trim")),
+                        1 => Some((spring_line, "wood")),
+                        2 => Some((spring_line, "roof")),
+                        _ => None,
+                    };
+                    if let Some((height, material)) = band {
+                        self.place(
+                            "shell",
+                            projection,
+                            height,
+                            material,
+                            Shape::Slab { upper: true },
+                        );
+                    }
                 }
 
                 let molding = match cornice_style {
@@ -216,8 +242,10 @@ fn brick_accent(
     // Stagger the transition courses like a running bond.
     let stagger = (site.0 * 3 + site.1 * 3 + height).rem_euclid(4);
     match pattern {
-        0 if lower < 2 || (lower == 2 && stagger < 2) => Some("createdeco:umber_bricks"),
-        1 if upper <= 2 || (upper == 3 && stagger == 0) => Some("createdeco:short_red_bricks"),
+        0 if lower < 2 || (lower == 2 && stagger < 3) || (lower == 3 && stagger == 0) => {
+            Some("createdeco:umber_bricks")
+        }
+        1 if upper <= 3 || (upper == 4 && stagger < 2) => Some("createdeco:short_red_bricks"),
         2 if lower < 2 => Some("createdeco:umber_bricks"),
         2 if upper <= 3 => Some("createdeco:scarlet_bricks"),
         3 if height == eave / 2 => Some("createdeco:umber_bricks"),
