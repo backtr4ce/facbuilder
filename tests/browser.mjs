@@ -105,10 +105,19 @@ try {
     await download.saveAs("/tmp/" + name);
   };
 
+  await page.locator("#floor > summary").click();
+  await page.locator("#floor").getByLabel("Enabled", { exact: true }).check();
+  await settle();
+  const locked = await designAfter("#floor .toggle:last-child input");
+  const floor = (design) =>
+    design.blocks.filter((block) => block.layer === "floor");
+  assert(floor(locked).length > 0);
+  assert(await page.locator("#floor fieldset input").first().isDisabled());
+
   await page.locator("#name").fill("Rail Works");
   await save("#save", "Rail Works.json");
-  await page.locator("#next-alternative").click();
-  await settle();
+  const next = await designAfter("#next-alternative");
+  assert.deepEqual(floor(locked), floor(next));
   const restored = page.waitForResponse((response) =>
     response.url().endsWith("/api/design"),
   );
