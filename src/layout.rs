@@ -74,6 +74,7 @@ pub struct Layout {
     pub skin: BTreeMap<Site, usize>,
     pub masses: BTreeMap<usize, Mass>,
     pub fronts: Vec<Front>,
+    pub open_wall_cells: usize,
 }
 
 fn bays(length: usize, spacing: i32) -> Result<Vec<std::ops::Range<usize>>, String> {
@@ -237,8 +238,9 @@ fn exterior_walls(
     plan: &Plan,
     inside: &ZoneMap,
     masses: &BTreeMap<usize, Mass>,
-) -> Result<ZoneMap, String> {
+) -> (ZoneMap, usize) {
     let mut skin = BTreeMap::new();
+    let mut open_wall = BTreeSet::new();
     for (&p, &id) in inside {
         for x in -1..=1 {
             for z in -1..=1 {
@@ -247,13 +249,10 @@ fn exterior_walls(
                     continue;
                 }
                 if plan.excluded.contains(&q) {
-                    if x != 0 && z != 0 {
-                        continue;
+                    if x == 0 || z == 0 {
+                        open_wall.insert(q);
                     }
-                    return Err(format!(
-                        "The exclusion at X {}, Z {} touches the interior at X {}, Z {}. Leave one cell for the wall by moving the exclusion or trimming the interior.",
-                        q.0, q.1, p.0, p.1
-                    ));
+                    continue;
                 }
                 let old = skin.entry(q).or_insert(id);
                 if masses[old].top(q) < masses[&id].top(q) {
@@ -263,7 +262,7 @@ fn exterior_walls(
         }
     }
 
-    Ok(skin)
+    (skin, open_wall.len())
 }
 
 fn exposed_fronts(plan: &Plan, inside: &ZoneMap, skin: &ZoneMap) -> Result<Vec<Front>, String> {
@@ -306,7 +305,7 @@ pub fn design(plan: &Plan) -> Result<Layout, String> {
     plan.validate()?;
     let (inside, low_wings) = assign_zones(plan)?;
     let masses = derive_masses(plan, &inside, &low_wings)?;
-    let skin = exterior_walls(plan, &inside, &masses)?;
+    let (skin, open_wall_cells) = exterior_walls(plan, &inside, &masses);
     let fronts = exposed_fronts(plan, &inside, &skin)?;
 
     Ok(Layout {
@@ -314,5 +313,6 @@ pub fn design(plan: &Plan) -> Result<Layout, String> {
         skin,
         masses,
         fronts,
+        open_wall_cells,
     })
 }

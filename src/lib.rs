@@ -46,12 +46,32 @@ pub fn generate(plan: &plan::Plan, catalogue: &construction::Catalogue) -> Resul
     let layout = layout::design(plan)?;
     let mut construction = construction::Construction::new(plan, &layout, catalogue)?;
 
+    if layout.open_wall_cells > 0 && plan.layer("shell").enabled {
+        construction.warnings.push(format!(
+            "Exclusions leave {} wall cell(s) open.",
+            layout.open_wall_cells
+        ));
+    }
+
     construction.masonry();
     construction.interior();
     construction.roofs()?;
     construction.stacks();
     let ports = construction.openings()?;
     construction.restore_locked_layers()?;
+    let skipped_edits = plan
+        .edits
+        .iter()
+        .filter(|block| {
+            let [x, _, z] = block.pos;
+            !block.id.is_empty() && plan.excluded.contains(&(x, z))
+        })
+        .count();
+    if skipped_edits > 0 {
+        construction.warnings.push(format!(
+            "Exclusions hide {skipped_edits} manual block edit(s)."
+        ));
+    }
     let warnings = std::mem::take(&mut construction.warnings);
     let blocks = construction.finish()?;
     let zones = layout

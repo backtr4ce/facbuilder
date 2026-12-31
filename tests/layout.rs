@@ -63,7 +63,7 @@ fn irregular_hall_and_annex_have_contiguous_bays_outside_the_work_area() {
 }
 
 #[test]
-fn impossible_clearance_and_wall_exclusions_explain_the_conflict() {
+fn impossible_clearance_is_rejected_and_exclusions_leave_open_edges() {
     let mut plan = workshop();
     plan.zones.insert(
         1,
@@ -80,7 +80,22 @@ fn impossible_clearance_and_wall_exclusions_explain_the_conflict() {
     assert!(!corner.skin.contains_key(&(-9, -1)));
 
     plan.excluded.insert((0, -1));
-    assert!(design(&plan).err().unwrap().contains("exclusion"));
+    let edge = design(&plan).unwrap();
+    assert_eq!(edge.open_wall_cells, 1);
+    assert!(!edge.skin.contains_key(&(0, -1)));
+
+    let catalogue = serde_json::from_str(include_str!("../public/catalogue.json")).unwrap();
+    let result = facbuilder::generate(&plan, &catalogue).unwrap();
+    assert!(
+        result
+            .warnings
+            .iter()
+            .any(|warning| warning.contains("wall cell"))
+    );
+    assert!(result.blocks.iter().all(|block| {
+        let [x, _, z] = block.pos;
+        !plan.excluded.contains(&(x, z))
+    }));
 }
 
 #[test]

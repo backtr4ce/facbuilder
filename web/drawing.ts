@@ -199,7 +199,7 @@ export class Drawing {
       Interior:
         "Drag to add a rectangle of usable floor space. Combine rectangles for irregular halls.",
       Exclude:
-        "Mark no-build areas. Leave at least one block for masonry outside the interior.",
+        "Red cells stay clear. An outline marks an open edge where the wall would go.",
       Erase:
         "Drag over cells to remove them from the interior or exclusion map.",
       Zone: "Drag across existing cells to assign a zone. Use the same number to merge areas.",

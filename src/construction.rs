@@ -285,9 +285,16 @@ impl<'a> Construction<'a> {
 
         for (layer, snapshot) in locked {
             let mut affected = BTreeSet::new();
+            let mut excluded = 0;
             for block in snapshot {
                 if block.layer != *layer {
                     return Err(format!("Invalid block ownership in locked layer {layer}"));
+                }
+
+                let [x, _, z] = block.pos;
+                if self.plan.excluded.contains(&(x, z)) {
+                    excluded += 1;
+                    continue;
                 }
 
                 if self.clear_approaches.contains(&block.pos) {
@@ -304,6 +311,11 @@ impl<'a> Construction<'a> {
                     affected.insert(existing.layer);
                 }
             }
+            if excluded > 0 {
+                self.warnings.push(format!(
+                    "Exclusions hide {excluded} locked {layer} block(s)."
+                ));
+            }
             if !affected.is_empty() {
                 self.warnings.push(format!(
                     "Locked {layer} takes precedence over {} at shared positions.",
@@ -316,6 +328,10 @@ impl<'a> Construction<'a> {
 
     pub fn finish(mut self) -> Result<Vec<Block>, String> {
         for edit in &self.plan.edits {
+            let [x, _, z] = edit.pos;
+            if self.plan.excluded.contains(&(x, z)) {
+                continue;
+            }
             if edit.id.is_empty() {
                 self.blocks.remove(&edit.pos);
             } else {
