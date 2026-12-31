@@ -21,6 +21,7 @@
       <button id="open">Open</button>
       <input hidden type="file" id="file" accept=".json" />
       <button id="save">Save</button>
+      <button id="mode">Draw plan</button>
       <button id="fit">Fit view</button>
       <button id="export" class="primary">Export .nbt</button>
     </header>
@@ -39,6 +40,15 @@
       </aside>
       <section id="workspace">
         <div id="view"></div>
+        <div id="plan" hidden>
+          <div class="p-3">
+            <div class="flex flex-wrap gap-2" id="tools"></div>
+            <div class="flex flex-wrap items-end gap-2" id="tool-options"></div>
+            <p id="instructions"></p>
+          </div>
+          <canvas id="drawing"></canvas>
+          <output class="p-2" id="coordinates"></output>
+        </div>
         <footer class="flex flex-wrap items-center gap-3">
           <span id="summary" class="grow"></span>
           <span>Drag to orbit · Right drag to pan · Scroll to zoom</span>

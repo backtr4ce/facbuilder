@@ -1,10 +1,13 @@
 import { element, saveFile } from "./controls";
+import { Drawing } from "./drawing";
 import { Editor } from "./editor";
 import { generate, type Design, type Plan } from "./model";
 import { settings } from "./settings";
 import { Viewport } from "./viewport";
 
 const editor = new Editor();
+const drawing = new Drawing(() => editor.plan, update);
+const planView = element("plan");
 const viewport = new Viewport(element("view"));
 const notice = element("notice");
 const filename = element<HTMLInputElement>("name");
@@ -54,6 +57,7 @@ async function refresh(fit = false) {
   const task = new AbortController();
   active = task;
   controls();
+  drawing.sync();
 
   const progress = element("progress");
   const stage = element("stage");
@@ -63,6 +67,12 @@ async function refresh(fit = false) {
   stage.textContent = "Designing…";
 
   try {
+    if (!editor.plan.cells.length) {
+      await viewport.show([], task.signal, () => {}, false);
+      displayed = undefined;
+      element("summary").textContent = "Draw an interior to begin";
+      return;
+    }
     const result = await generate(editor.plan, task.signal);
     const warnings = result.warnings;
     if (displayed) {
@@ -86,6 +96,7 @@ async function refresh(fit = false) {
       fit || !displayed,
     );
     displayed = result;
+    drawing.sync(result.zones, result.ports);
     element("summary").textContent =
       `${result.blocks.length.toLocaleString()} blocks`;
     notice.textContent = warnings.join(" ");
@@ -130,7 +141,16 @@ async function exportStructure() {
   }
 }
 
-element("fit").onclick = () => viewport.fit();
+element("mode").onclick = () => {
+  planView.hidden = !planView.hidden;
+  element("mode").textContent = planView.hidden ? "Draw plan" : "View 3D";
+  if (planView.hidden) viewport.fit();
+  else drawing.fit();
+};
+element("fit").onclick = () => {
+  if (planView.hidden) viewport.fit();
+  else drawing.fit();
+};
 element("generate").onclick = () => {
   editor.alternative();
   void refresh();
