@@ -177,8 +177,12 @@ impl<'a> Construction<'a> {
             .is_some()
     }
 
-    pub(crate) fn has_block_at(&self, (x, z): Site, height: i32) -> bool {
-        self.blocks.contains_key(&[x, height, z])
+    pub(crate) fn occupied_sites(&self) -> BTreeSet<Site> {
+        self.blocks
+            .keys()
+            .chain(&self.clear_approaches)
+            .map(|&[x, _, z]| (x, z))
+            .collect()
     }
 
     pub fn exterior(&self, site: Site) -> bool {

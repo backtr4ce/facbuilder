@@ -56,8 +56,8 @@ pub fn generate(plan: &plan::Plan, catalogue: &construction::Catalogue) -> Resul
     construction.masonry();
     construction.interior();
     construction.roofs()?;
-    construction.stacks();
     let ports = construction.openings()?;
+    construction.stacks();
     construction.restore_locked_layers()?;
     let skipped_edits = plan
         .edits

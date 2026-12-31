@@ -442,3 +442,32 @@ fn an_unplaceable_connection_reports_the_request_and_keeps_the_building() {
             .any(|warning| warning.contains("Pedestrian opening"))
     );
 }
+
+#[test]
+fn tight_chimney_placements_fall_back_and_switch_back_to_the_roof() {
+    let catalogue = serde_json::from_str(include_str!("../public/catalogue.json")).unwrap();
+    let mut plan = workshop();
+    plan.layers.get_mut("details").unwrap().count = Some(1);
+    plan.layers.get_mut("details").unwrap().beside = true;
+
+    let outside = facbuilder::generate(&plan, &catalogue).unwrap();
+    assert!(outside.warnings.is_empty());
+    assert_eq!(
+        outside
+            .blocks
+            .iter()
+            .filter(|block| block.layer == "details" && block.pos[1] == 0)
+            .count(),
+        1
+    );
+
+    plan.layers.get_mut("details").unwrap().beside = false;
+    let roof = facbuilder::generate(&plan, &catalogue).unwrap();
+    assert!(roof.blocks.iter().any(|block| block.layer == "details"));
+    assert!(
+        roof.blocks
+            .iter()
+            .filter(|block| block.layer == "details")
+            .all(|block| block.pos[1] >= plan.clearance)
+    );
+}

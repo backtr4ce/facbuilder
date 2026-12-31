@@ -50,6 +50,20 @@ assert.equal(created.isError, false);
 const { design_code: code, summary } = created.structuredContent;
 assert(summary.blocks > 100);
 assert.equal(summary.connections.length, 1);
+for (const prefix of [
+  "create:cut_deepslate_brick",
+  "create:cut_limestone_brick",
+  "createdeco:",
+  "dndecor:",
+]) {
+  assert(
+    Object.keys(summary.materials).some((material) =>
+      material.startsWith(prefix),
+    ),
+    `Generated design is missing ${prefix}`,
+  );
+}
+
 const project = JSON.parse(gunzipSync(Buffer.from(code, "base64")));
 assert.equal(project.plan.layers.shell.seed, 12332);
 

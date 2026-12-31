@@ -1,5 +1,5 @@
 use crate::construction::{Construction, Shape};
-use crate::plan::{Profile, Site, step};
+use crate::plan::{DIRECTIONS, Profile, Site, step};
 use crate::variation::Decision;
 use std::collections::BTreeSet;
 
@@ -97,25 +97,15 @@ impl Construction<'_> {
             return;
         }
 
-        let mut sites = BTreeSet::new();
-        if details.beside {
-            for front in &self.layout.fronts {
-                sites.extend(front.wall.iter().map(|&wall| step(wall, front.outward, 3)));
-            }
-        } else if self.plan.layer("roof").enabled {
-            sites.extend(self.layout.inside.keys().copied());
-        }
-
-        let mut sites: Vec<_> = sites.into_iter().collect();
-        sites.sort_by_key(|&site| {
-            let zone = self.layout.inside.get(&site).copied().unwrap_or_default();
-            let draw = details.sample(Decision::StackPosition, sites_key(site), 0..=i32::MAX);
-            (std::cmp::Reverse(zone == 1), draw)
-        });
-
+        let (sites, compact_sites) = self.chimney_candidates(details.beside);
+        let occupied = details.beside.then(|| self.occupied_sites());
         let mut placed = 0;
         let mut reserved = BTreeSet::new();
-        for center in sites {
+        let candidates = sites
+            .into_iter()
+            .map(|site| (site, 1))
+            .chain(compact_sites.into_iter().map(|site| (site, 0)));
+        for (center, radius) in candidates {
             if placed == count {
                 break;
             }
@@ -123,10 +113,10 @@ impl Construction<'_> {
                 continue;
             }
 
-            let footprint: Vec<_> = square(center, 1)
+            let footprint: Vec<_> = square(center, radius)
                 .filter_map(|site| {
-                    if details.beside {
-                        return (self.exterior(site) && !self.has_block_at(site, 0))
+                    if let Some(occupied) = &occupied {
+                        return (self.exterior(site) && !occupied.contains(&site))
                             .then_some((site, 0));
                     }
                     let zone = self.layout.inside.get(&site)?;
@@ -136,7 +126,7 @@ impl Construction<'_> {
                     Some((site, self.layout.masses[zone].top(site)))
                 })
                 .collect();
-            if footprint.len() != 9 {
+            if footprint.len() != (2 * radius + 1).pow(2) as usize {
                 continue;
             }
 
@@ -152,24 +142,56 @@ impl Construction<'_> {
                 &footprint,
                 height + details.amount.max(4) + variation,
             );
-            reserved.extend(square(center, 3));
+            reserved.extend(square(center, radius + 2));
             placed += 1;
         }
 
         if placed < count {
             let advice = if details.beside {
-                "Allow at least five exterior blocks and check exclusions."
+                "Increase the exterior allowance or check whether exclusions and entrances leave a clear site."
             } else {
-                "Enable roofing and leave room for each three-block stack."
+                "Enable roofing and leave room for the requested stacks."
             };
             self.warnings
                 .push(format!("Placed {placed} of {count} chimneys. {advice}"));
         }
     }
 
+    fn chimney_candidates(&self, beside: bool) -> (Vec<Site>, Vec<Site>) {
+        let settings = self.plan.layer("details");
+        let mut full = BTreeSet::new();
+        let mut compact = BTreeSet::new();
+        if beside {
+            for front in &self.layout.fronts {
+                full.extend(front.wall.iter().map(|&wall| step(wall, front.outward, 3)));
+            }
+            for &wall in self.layout.skin.keys() {
+                compact.extend(
+                    DIRECTIONS
+                        .into_iter()
+                        .map(|direction| step(wall, direction, 1)),
+                );
+            }
+        } else if self.plan.layer("roof").enabled {
+            full.extend(self.layout.inside.keys().copied());
+            compact.clone_from(&full);
+        }
+
+        let order = |sites: BTreeSet<Site>| {
+            let mut sites: Vec<_> = sites.into_iter().collect();
+            sites.sort_by_cached_key(|&site| {
+                let zone = self.layout.inside.get(&site).copied().unwrap_or_default();
+                let draw = settings.sample(Decision::StackPosition, sites_key(site), 0..=i32::MAX);
+                (std::cmp::Reverse(zone == 1), draw)
+            });
+            sites
+        };
+        (order(full), order(compact))
+    }
+
     fn chimney(&mut self, center: Site, footprint: &[(Site, i32)], crown: i32) {
         for &(site, base) in footprint {
-            if site == center {
+            if site == center && footprint.len() > 1 {
                 self.place("details", site, base, "iron", Shape::Full);
                 continue;
             }
