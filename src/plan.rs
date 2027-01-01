@@ -119,8 +119,73 @@ pub struct Portal {
     pub sealed: bool,
 }
 
+#[derive(Default, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub enum FrameMaterial {
+    #[default]
+    Auto,
+    Timber,
+    Metal,
+    Masonry,
+}
+
+#[derive(Default, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub enum Truss {
+    #[default]
+    Auto,
+    Beam,
+    Warren,
+    Pratt,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Framing {
+    pub style: Truss,
+    pub material: FrameMaterial,
+    /// Zero uses the profile bay width.
+    pub spacing: i32,
+    /// Maximum bearing distance. Zero leaves the span unrestricted.
+    pub span: i32,
+    /// Vertical distance between chords. Zero fits the available roof space.
+    pub depth: i32,
+}
+
+#[derive(Default, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub enum Shaft {
+    #[default]
+    Auto,
+    Compact,
+    Wide,
+}
+
+#[derive(Default, Clone, Copy, Serialize, Deserialize)]
+pub enum Side {
+    #[default]
+    Auto,
+    North,
+    East,
+    South,
+    West,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Stacks {
+    pub side: Side,
+    pub size: Shaft,
+    pub gap: i32,
+    /// Zero inherits the old wall margin for existing projects.
+    pub yard_depth: i32,
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct Plan {
+    #[serde(default)]
+    pub framing: Framing,
+    #[serde(default)]
+    pub stacks: Stacks,
+    #[serde(default)]
+    pub yard: BTreeSet<Site>,
     pub cells: Vec<(i32, i32, usize)>,
     pub excluded: BTreeSet<Site>,
     pub zones: BTreeMap<usize, Zone>,
@@ -143,6 +208,8 @@ pub struct Plan {
 
 #[derive(Debug, thiserror::Error)]
 pub enum ConstraintError {
+    #[error("{0}")]
+    Settings(&'static str),
     #[error("Invalid profile {0}. Check version, proportions, roof styles and material roles.")]
     Profile(String),
     #[error("Zone {0} eaves violate clearance")]
@@ -160,6 +227,34 @@ pub enum ConstraintError {
 impl Plan {
     pub fn preflight(&self) -> Result<(), ConstraintError> {
         let spec = self.profile.spec();
+        if !(0..=384).contains(&self.framing.spacing)
+            || !(0..=384).contains(&self.framing.depth)
+            || !(0..=384).contains(&self.framing.span)
+            || self.framing.span == 1
+        {
+            return Err(ConstraintError::Settings(
+                "Frame spacing and depth must be 0–384. Use 0 or 2–384 for the clear span.",
+            ));
+        }
+        if !(0..=64).contains(&self.stacks.yard_depth)
+            || !(0..=64).contains(&self.stacks.gap)
+            || self
+                .yard
+                .iter()
+                .any(|&(x, z)| x.unsigned_abs() > 30_000_000 || z.unsigned_abs() > 30_000_000)
+        {
+            return Err(ConstraintError::Settings(
+                "Use a chimney gap and exterior depth of 0–64 within world coordinates.",
+            ));
+        }
+        if self.layers.get("supports").is_some_and(|s| s.enabled)
+            && self.framing.style == Truss::Beam
+            && self.framing.depth > 0
+        {
+            return Err(ConstraintError::Settings(
+                "A beam has no upper chord. Set truss depth to zero or choose a truss.",
+            ));
+        }
         if spec.version != 1
             || self.profile.name.trim().is_empty()
             || !(2..=384).contains(&spec.bay_width)
@@ -208,7 +303,11 @@ impl Plan {
                 if count > sites.len() {
                     return Err(ConstraintError::StackCapacity(count, sites.len()));
                 }
-            } else if !self.expand && self.allowance == 1 {
+            } else if self.yard.is_empty()
+                && self.stacks.yard_depth == 0
+                && !self.expand
+                && self.allowance == 1
+            {
                 // Every cell in this margin is interior, wall or excluded.
                 return Err(ConstraintError::NoStackSite(
                     count,

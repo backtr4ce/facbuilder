@@ -1,11 +1,13 @@
 pub mod construction;
 pub mod envelope;
 pub mod export;
+mod framing;
 pub mod layout;
 mod openings;
 pub mod plan;
 mod structure;
 mod variation;
+mod yard;
 
 mod footprint;
 
@@ -55,6 +57,7 @@ pub fn generate(plan: &plan::Plan, catalogue: &construction::Catalogue) -> Resul
 
     construction.masonry();
     construction.interior();
+    construction.frames()?;
     construction.roofs()?;
     let ports = construction.openings()?;
     construction.stacks()?;

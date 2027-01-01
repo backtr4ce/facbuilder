@@ -276,6 +276,12 @@ enum Operation {
         complexity: Option<u8>,
         expand: Option<bool>,
         columns: Option<bool>,
+        /// Replace framing settings: style Auto/Beam/Warren/Pratt, material Auto/Timber/Metal/Masonry, spacing, span and depth in blocks. Zero selects defaults.
+        framing: Option<Value>,
+        /// Replace chimney settings: size Auto/Compact/Wide, side Auto/North/East/South/West, gap, yard_depth in blocks.
+        stacks: Option<Value>,
+        /// Detached chimney land as [x,z] cells. Empty restores automatic exterior.
+        yard: Option<Vec<[i32; 2]>>,
         /// Map role to a family from read_session materials.
         palette: Option<BTreeMap<String, String>>,
         /// Replace zone settings keyed by numeric zone ID, each with height and roof.
@@ -348,11 +354,30 @@ fn apply(document: &mut Value, operations: Vec<Operation>) -> Result<()> {
                 complexity,
                 expand,
                 columns,
+                framing,
+                stacks,
+                yard,
                 palette,
                 zones,
                 ports,
                 excluded,
             } => {
+                for (key, layer, value) in [
+                    ("framing", "supports", framing),
+                    ("stacks", "details", stacks),
+                ] {
+                    if let Some(settings) = value {
+                        if plan["layers"][layer]["locked"] == true
+                            || plan["locked_blocks"].get(layer).is_some()
+                        {
+                            return Err(format!("Layer {layer} is locked"));
+                        }
+                        plan[key] = settings;
+                    }
+                }
+                if let Some(cells) = yard {
+                    plan["yard"] = json!(cells);
+                }
                 if let Some(value) = profile {
                     let profile: Profile = serde_json::from_value(value)
                         .map_err(|e| format!("Invalid profile: {e}"))?;

@@ -122,6 +122,12 @@ impl Footprint {
         ]);
 
         Ok(Plan {
+            framing: Default::default(),
+            stacks: facbuilder::plan::Stacks {
+                yard_depth: 5,
+                ..Default::default()
+            },
+            yard: Default::default(),
             cells: cells.into_iter().collect(),
             excluded: self.excluded,
             profile,

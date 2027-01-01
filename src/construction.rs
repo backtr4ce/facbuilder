@@ -189,8 +189,11 @@ impl<'a> Construction<'a> {
 
     pub(crate) fn can_project(&self, site: Site, level: i32) -> bool {
         let position = [site.0, level, site.1];
-        self.permitted(site)
-            && !self.blocks.contains_key(&position)
+        (if self.plan.layer("details").beside {
+            self.layout.yard.contains(&site)
+        } else {
+            self.permitted(site)
+        }) && !self.blocks.contains_key(&position)
             && !self.clear_approaches.contains(&position)
     }
 
@@ -253,7 +256,13 @@ impl<'a> Construction<'a> {
     fn check_block(&self, block: &Block) -> Result<(), String> {
         let [x, y, z] = block.pos;
         let site = (x, z);
-        if !self.permitted(site) {
+        let detached = block.layer == "details" && self.plan.layer("details").beside;
+        let allowed = if detached {
+            self.layout.yard.contains(&site)
+        } else {
+            self.permitted(site)
+        };
+        if !allowed {
             return Err(format!("Outside allowance or in exclusion at {x}, {z}"));
         }
 

@@ -179,10 +179,49 @@ const resized = await success("edit_session", {
   ],
 });
 assert(resized.summary.zones >= 2);
+const yard = Array.from({ length: 9 }, (_, i) => [
+  25 + (i % 3),
+  3 + Math.floor(i / 3),
+]);
+const detached = await success("edit_session", {
+  session_id: second.session_id,
+  revision: 1,
+  operations: [
+    {
+      op: "configure",
+      yard,
+      stacks: { size: "Wide", side: "East" },
+      framing: { style: "Beam", span: 6, spacing: 5 },
+      columns: true,
+    },
+    { op: "layer", name: "supports", enabled: true },
+    { op: "layer", name: "details", beside: true, count: 1 },
+  ],
+});
+const shafts = await success("read_session", {
+  session_id: second.session_id,
+  view: "blocks",
+  layer: "details",
+});
+assert(shafts.data.items.length > 0);
+assert(
+  shafts.data.items.every(
+    ({ pos: [x, , z] }) => x >= 25 && x <= 27 && z >= 3 && z <= 5,
+  ),
+);
+const impossible = await call("edit_session", {
+  session_id: second.session_id,
+  revision: detached.revision,
+  operations: [{ op: "configure", stacks: { side: "West", size: "Wide" } }],
+});
+assert(impossible.isError);
 assert.equal((await read("settings")).revision, 3);
 await success("close_session", { session_id, revision: 3 });
 assert((await call("read_session", { session_id, view: "settings" })).isError);
-await success("close_session", { session_id: second.session_id, revision: 1 });
+await success("close_session", {
+  session_id: second.session_id,
+  revision: detached.revision,
+});
 const imported = await success("open_session", {
   project: { ...project, alternatives: [project.plan], custom: "keep" },
 });

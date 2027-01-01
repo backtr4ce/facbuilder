@@ -23,6 +23,9 @@ fn workshop() -> Plan {
     });
 
     Plan {
+        framing: Default::default(),
+        stacks: Default::default(),
+        yard: Default::default(),
         cells,
         excluded: BTreeSet::new(),
         zones: BTreeMap::new(),
@@ -561,4 +564,91 @@ fn refinery_stacks_share_a_line_and_have_recessed_masonry() {
     let rows: BTreeSet<_> = caps.iter().map(|b| b.pos[2]).collect();
     assert_eq!(rows.len(), 3);
     assert!(details.iter().any(|b| b.properties.contains_key("facing")));
+}
+
+#[test]
+fn frame_grid_minimizes_bearings_and_respects_clearance() {
+    use facbuilder::plan::Truss;
+    let catalogue = serde_json::from_str(include_str!("../public/catalogue.json")).unwrap();
+    let mut plan = workshop();
+    plan.cells = (0..18)
+        .flat_map(|x| (0..11).map(move |z| (x, z, 1)))
+        .collect();
+    plan.zones.insert(
+        1,
+        Zone {
+            height: 14,
+            roof: Roof::Flat,
+        },
+    );
+    plan.framing.spacing = 6;
+    plan.framing.span = 5;
+    plan.framing.depth = 4;
+    plan.framing.style = Truss::Warren;
+    plan.layers.get_mut("supports").unwrap().amount = 4;
+    let error = facbuilder::generate(&plan, &catalogue).err().unwrap();
+    assert!(error.contains("Allow columns"), "{error}");
+    plan.columns = true;
+    let design = facbuilder::generate(&plan, &catalogue).unwrap();
+    let posts: BTreeSet<_> = design
+        .blocks
+        .iter()
+        .filter(|b| b.layer == "supports" && b.pos[1] == 0)
+        .map(|b| (b.pos[0], b.pos[2]))
+        .collect();
+    assert_eq!(posts.len(), 6);
+    assert_eq!(posts.iter().map(|p| p.1).collect::<BTreeSet<_>>().len(), 2);
+    for b in &design.blocks {
+        if b.layer == "supports" && b.pos[1] < plan.clearance {
+            assert!(posts.contains(&(b.pos[0], b.pos[2])));
+        }
+    }
+    plan.framing.style = Truss::Pratt;
+    let pratt = facbuilder::generate(&plan, &catalogue).unwrap();
+    assert_ne!(pratt.blocks, design.blocks);
+    plan.framing.depth = 8;
+    assert!(
+        facbuilder::generate(&plan, &catalogue)
+            .err()
+            .unwrap()
+            .contains("Raise the eaves")
+    );
+}
+
+#[test]
+fn detached_stacks_use_painted_exterior_and_never_enclosed_courtyards() {
+    use facbuilder::plan::Shaft;
+    let catalogue = serde_json::from_str(include_str!("../public/catalogue.json")).unwrap();
+    let mut plan = workshop();
+    plan.layers.get_mut("supports").unwrap().enabled = false;
+    plan.cells = (0..20)
+        .flat_map(|x| {
+            (0..20)
+                .filter(move |z| !(4..16).contains(&x) || !(4..16).contains(z))
+                .map(move |z| (x, z, 1))
+        })
+        .collect();
+    let details = plan.layers.get_mut("details").unwrap();
+    details.beside = true;
+    details.count = Some(1);
+    plan.stacks.size = Shaft::Wide;
+    plan.allowance = 1;
+    plan.yard = (6..12).flat_map(|x| (6..12).map(move |z| (x, z))).collect();
+    assert!(facbuilder::generate(&plan, &catalogue).is_err());
+    plan.yard
+        .extend((25..28).flat_map(|x| (6..9).map(move |z| (x, z))));
+    let design = facbuilder::generate(&plan, &catalogue).unwrap();
+    let stacks: Vec<_> = design
+        .blocks
+        .iter()
+        .filter(|b| b.layer == "details")
+        .collect();
+    assert_eq!(stacks.iter().filter(|b| b.pos[1] == 0).count(), 9);
+    assert!(
+        stacks
+            .iter()
+            .all(|b| (25..28).contains(&b.pos[0]) && (6..9).contains(&b.pos[2]))
+    );
+    plan.excluded.insert((25, 6));
+    assert!(facbuilder::generate(&plan, &catalogue).is_err());
 }

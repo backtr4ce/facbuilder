@@ -1,29 +1,16 @@
 use crate::construction::{Construction, Shape};
-use crate::plan::{DIRECTIONS, Site, step};
+use crate::plan::{DIRECTIONS, Shaft, Site, step};
 use crate::variation::Decision;
 use std::collections::BTreeSet;
 
 impl Construction<'_> {
     pub fn interior(&mut self) {
         let floor = self.plan.layer("floor");
-        let supports = self.plan.layer("supports");
+
         let divider = self.plan.layer("partitions");
-        let mut frames = BTreeSet::new();
-
-        for front in &self.layout.fronts {
-            let mass = &self.layout.masses[&front.zone];
-            if mass.along_x != (front.outward.1 != 0) {
-                continue;
-            }
-            for bay in &front.bays {
-                let (_, along, _) = mass.section(front.wall[bay.start]);
-                frames.insert((mass.id, along));
-            }
-        }
-
         for (&site, zone) in &self.layout.inside {
             let mass = &self.layout.masses[zone];
-            let (across, along, span) = mass.section(site);
+            let (across, along, _) = mass.section(site);
 
             if floor.enabled {
                 let spacing = floor.amount.max(2);
@@ -31,38 +18,6 @@ impl Construction<'_> {
                 let joint = (along + offset).rem_euclid(spacing) == 0;
                 let role = if joint { "base" } else { "wood" };
                 self.place("floor", site, -1, role, Shape::Full);
-            }
-
-            if supports.enabled && frames.contains(&(*zone, along)) {
-                let tie = self.plan.clearance;
-                let material = if self.plan.profile.spec.timber {
-                    "wood"
-                } else {
-                    "iron"
-                };
-                let underside = mass.top(site) - 1;
-                if tie <= underside {
-                    self.place("supports", site, tie, material, Shape::Full);
-                    let period = supports.amount.max(2);
-                    let phase = supports.sample(Decision::Truss, *zone, 0..=period - 1);
-                    let distance = (across + phase).rem_euclid(period);
-                    let brace = distance.min(period - distance);
-                    if tie + brace <= underside {
-                        self.place("supports", site, tie + brace, material, Shape::Full);
-                    }
-                    if distance == 0 {
-                        for height in tie..=underside {
-                            self.place("supports", site, height, material, Shape::Full);
-                        }
-                    }
-                }
-
-                if self.plan.columns && (across == 1 || across == span - 1) {
-                    for height in 0..tie {
-                        let role = if height == 0 { "base" } else { material };
-                        self.place("supports", site, height, role, Shape::Full);
-                    }
-                }
             }
 
             // Hang partitions over a zone boundary, leaving the drawn volume open.
@@ -93,30 +48,51 @@ impl Construction<'_> {
             return Ok(());
         }
         let count = details.count.unwrap_or(self.plan.profile.spec().stacks);
-        if count == 0 {
+        if count == 0
+            || (!details.beside && details.count.is_none() && !self.plan.layer("roof").enabled)
+        {
             return Ok(());
         }
 
-        let (sites, compact_sites) = self.chimney_candidates(details.beside);
-        let occupied = details.beside.then(|| self.occupied_sites());
-        let mut placed = 0;
-        let mut reserved = BTreeSet::new();
+        let (mut sites, mut compact_sites) = self.chimney_candidates(details.beside);
+        match self.plan.stacks.size {
+            Shaft::Wide => compact_sites.clear(),
+            Shaft::Compact => sites.clear(),
+            Shaft::Auto => {}
+        }
+        let occupied = details.beside.then(|| {
+            let mut used = self.occupied_sites();
+            used.extend(
+                self.plan
+                    .edits
+                    .iter()
+                    .filter(|b| !b.id.is_empty())
+                    .map(|b| (b.pos[0], b.pos[2])),
+            );
+            used.extend(
+                self.plan
+                    .locked_blocks
+                    .iter()
+                    .filter(|(key, _)| *key != "details")
+                    .flat_map(|(_, blocks)| blocks.iter().map(|b| (b.pos[0], b.pos[2]))),
+            );
+            used
+        });
+        let mut available = Vec::new();
+        let mut selected = Vec::new();
+        let gap = self.plan.stacks.gap.max(1);
         let candidates = sites
             .into_iter()
             .map(|site| (site, 1))
             .chain(compact_sites.into_iter().map(|site| (site, 0)));
         for (center, radius) in candidates {
-            if placed == count {
+            if selected.len() == count {
                 break;
             }
-            if reserved.contains(&center) {
-                continue;
-            }
-
             let footprint: Vec<_> = square(center, radius)
                 .filter_map(|site| {
                     if let Some(occupied) = &occupied {
-                        return (self.exterior(site) && !occupied.contains(&site))
+                        return (self.layout.yard.contains(&site) && !occupied.contains(&site))
                             .then_some((site, 0));
                     }
                     let zone = self.layout.inside.get(&site)?;
@@ -141,6 +117,61 @@ impl Construction<'_> {
             if crown > 383 {
                 continue;
             }
+            let candidate = StackSite {
+                center,
+                radius,
+                footprint,
+                crown,
+            };
+            if candidate.fits(&selected, gap) {
+                selected.push(candidate.clone());
+            }
+            available.push(candidate);
+        }
+
+        // A central first pick may obstruct two valid edge sites. Retry from
+        // both axes, favoring compact shafts when space is constrained.
+        if selected.len() < count {
+            for swap in [false, true] {
+                available.sort_by_key(|site| {
+                    let (x, z) = site.center;
+                    (site.radius, if swap { (z, x) } else { (x, z) })
+                });
+                let mut retry = Vec::new();
+                for candidate in &available {
+                    if candidate.fits(&retry, gap) {
+                        retry.push(candidate.clone());
+                    }
+                    if retry.len() == count {
+                        break;
+                    }
+                }
+                if retry.len() > selected.len() {
+                    selected = retry;
+                }
+                if selected.len() == count {
+                    break;
+                }
+            }
+        }
+        let placed = selected.len();
+        if placed < count {
+            let advice = if details.beside {
+                "Expand the drawn exterior or increase exterior depth. Check exterior side, shaft size, gap, entrances and exclusions."
+            } else {
+                "Enable roofing and leave room for the requested stacks."
+            };
+            return Err(format!(
+                "Could only place {placed} of {count} chimneys with this gap and height. {advice}"
+            ));
+        }
+        for StackSite {
+            center,
+            footprint,
+            crown,
+            ..
+        } in selected
+        {
             if !details.beside {
                 // A full roof course under each flue supports the chimney and
                 // keeps the roof closed when the chimney layer is removed.
@@ -149,23 +180,6 @@ impl Construction<'_> {
                 }
             }
             self.chimney(center, &footprint, crown);
-            reserved.extend(square(center, radius + 2));
-            placed += 1;
-        }
-
-        if placed < count {
-            let advice = if details.beside {
-                "Increase the exterior allowance or check whether exclusions and entrances leave a clear site."
-            } else {
-                "Enable roofing and leave room for the requested stacks."
-            };
-            if details.count.is_some() {
-                return Err(format!(
-                    "Only {placed} of {count} requested chimneys fit. {advice}"
-                ));
-            }
-            self.warnings
-                .push(format!("Placed {placed} of {count} chimneys. {advice}"));
         }
         Ok(())
     }
@@ -175,21 +189,25 @@ impl Construction<'_> {
         let mut full = BTreeSet::new();
         let mut compact = BTreeSet::new();
         if beside {
-            for front in &self.layout.fronts {
-                full.extend(front.wall.iter().map(|&wall| step(wall, front.outward, 3)));
-            }
-            for &wall in self.layout.skin.keys() {
-                compact.extend(
-                    DIRECTIONS
-                        .into_iter()
-                        .map(|direction| step(wall, direction, 1)),
-                );
-            }
+            compact.clone_from(&self.layout.yard);
+            full.extend(
+                compact
+                    .iter()
+                    .copied()
+                    .filter(|&p| square(p, 1).all(|site| compact.contains(&site))),
+            );
         } else if self.plan.layer("roof").enabled {
             full.extend(self.layout.inside.keys().copied());
             compact.clone_from(&full);
         }
 
+        let west = self.layout.inside.first_key_value().unwrap().0.0;
+        let east = self.layout.inside.last_key_value().unwrap().0.0;
+        let north = self.layout.inside.keys().map(|p| p.1).min().unwrap();
+        let south = self.layout.inside.keys().map(|p| p.1).max().unwrap();
+        let recessed = |(x, z): Site| {
+            beside && (west - 1..=east + 1).contains(&x) && (north - 1..=south + 1).contains(&z)
+        };
         let order = |sites: BTreeSet<Site>| {
             let mut sites: Vec<_> = sites.into_iter().collect();
             sites.sort_by_cached_key(|&site| {
@@ -199,7 +217,12 @@ impl Construction<'_> {
                     let (across, _, span) = mass.section(site);
                     (across * 2 - span).abs()
                 });
-                (std::cmp::Reverse(zone == 1), ridge_distance, draw)
+                (
+                    recessed(site),
+                    std::cmp::Reverse(zone == 1),
+                    ridge_distance,
+                    draw,
+                )
             });
             // Prefer one line parallel to the ridge, on a regular bay grid.
             // Keep every other candidate available for irregular plans.
@@ -217,6 +240,7 @@ impl Construction<'_> {
                     };
                     let distance = dx + dz;
                     (
+                        recessed(site),
                         self.layout.inside.get(&site) != zone,
                         !aligned,
                         distance % spacing != 0,
@@ -289,6 +313,23 @@ impl Construction<'_> {
                 }
             }
         }
+    }
+}
+
+#[derive(Clone)]
+struct StackSite {
+    center: Site,
+    radius: i32,
+    footprint: Vec<(Site, i32)>,
+    crown: i32,
+}
+impl StackSite {
+    fn fits(&self, others: &[Self], gap: i32) -> bool {
+        let (x, z) = self.center;
+        others.iter().all(|other| {
+            let distance = (x - other.center.0).abs().max((z - other.center.1).abs());
+            distance > self.radius + other.radius + gap
+        })
     }
 }
 

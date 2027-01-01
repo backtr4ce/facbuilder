@@ -70,6 +70,7 @@ pub struct Front {
     pub bays: Vec<std::ops::Range<usize>>,
 }
 pub struct Layout {
+    pub yard: BTreeSet<Site>,
     pub inside: BTreeMap<Site, usize>,
     pub skin: BTreeMap<Site, usize>,
     pub masses: BTreeMap<usize, Mass>,
@@ -305,7 +306,14 @@ pub fn design(plan: &Plan) -> Result<Layout, String> {
     let (skin, open_wall_cells) = exterior_walls(plan, &inside, &masses);
     let fronts = exposed_fronts(plan, &inside, &skin)?;
 
+    let details = plan.layer("details");
+    let yard = if details.enabled && details.beside {
+        crate::yard::exterior(plan)?
+    } else {
+        BTreeSet::new()
+    };
     Ok(Layout {
+        yard,
         inside,
         skin,
         masses,
