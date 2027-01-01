@@ -75,6 +75,10 @@ to compare the downloaded structure with the browser's block list.
 
 ## Local MCP and design codes
 
+To have an AI generate a building directly as JSON, give it
+[the building recipe guide](AI_BUILDING_JSON.md). It documents the complete
+project format, generation checks, and the required Base64 design-code output.
+
 Run Foundry, then connect a Streamable HTTP MCP client to
 `http://127.0.0.1:8147/mcp`. In Codex, register it with
 `codex mcp add foundry --url http://127.0.0.1:8147/mcp`.
