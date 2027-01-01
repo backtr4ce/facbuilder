@@ -141,6 +141,7 @@ impl Footprint {
                 .entrance
                 .unwrap_or(true)
                 .then_some(Portal {
+                    io: None,
                     at: None,
                     kind: "Pedestrian".to_owned(),
                     width: 2,
@@ -278,14 +279,14 @@ impl Foundry {
     }
 
     #[tool(
-        description = "Read the current design. Choose settings, blocks (filter by box/layer/material), slice (ASCII top view at y), cells (resolved zones), materials (valid palette choices), or project (full JSON). Coordinates are [x,y,z], y up."
+        description = "Read the current design. Choose connections (resolved inputs, outputs and wall runs), settings, blocks (filter by box/layer/material), slice (ASCII top view at y), cells (resolved zones), materials (valid palette choices), or project (full JSON). Coordinates are [x,y,z], y up."
     )]
     async fn read_session(&self, Parameters(input): Parameters<Read>) -> CallToolResult {
         run(move || input.execute()).await
     }
 
     #[tool(
-        description = "Apply ordered operations as one validated edit. Pass the current revision. Use preview=true to check changes without committing. Failed edits leave the session unchanged. Read settings and materials first."
+        description = "Apply ordered operations as one validated edit. Pass the current revision. Use preview=true to check changes without committing. Failed edits leave the session unchanged. Use set_io and remove_io for named inputs and outputs. Read connections first."
     )]
     async fn edit_session(&self, Parameters(input): Parameters<Edit>) -> CallToolResult {
         run(move || input.execute()).await

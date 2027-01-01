@@ -177,9 +177,15 @@ export class Drawing {
         }),
       );
       this.plan().ports.forEach((request, index) => {
-        const location = request.at?.join(", ") ?? "Auto";
+        const resolved = request.io
+          ? this.proposals.find((p) => p.io?.name === request.io?.name)
+          : undefined;
+        const location = (resolved?.at ?? request.at)?.join(", ") ?? "Auto";
+        const label = request.io
+          ? `${request.io.name} (${request.io.flow} · ${request.kind})`
+          : request.kind;
         options.append(
-          action(`Remove ${request.kind} · ${location}`, () => {
+          action(`Remove ${label} · ${location}`, () => {
             this.update((draft) => {
               draft.ports.splice(index, 1);
             });
@@ -402,11 +408,36 @@ export class Drawing {
       context.stroke();
     }
 
-    context.fillStyle = "#ffc361";
     for (const port of this.proposals.length
       ? this.proposals
       : this.plan().ports) {
-      if (port.at) context.fillRect(...port.at, 1, 1);
+      if (!port.at) continue;
+      const [x, z] = port.at;
+      if (!port.io || port.io.side === "Auto") {
+        context.fillStyle = "#ffc361";
+        context.fillRect(x, z, 1, 1);
+        continue;
+      }
+      const angles = {
+        East: 0,
+        South: Math.PI / 2,
+        West: Math.PI,
+        North: -Math.PI / 2,
+      };
+      const input = port.io.flow === "input";
+      context.save();
+      context.translate(x + 0.5, z + 0.5);
+      context.rotate(angles[port.io.side]);
+      context.fillStyle = input ? "#006859" : "#aa3f19";
+      context.fillRect(-0.5, -Math.floor(port.width / 2) - 0.5, 1, port.width);
+      if (input) context.rotate(Math.PI);
+      context.fillStyle = "white";
+      context.beginPath();
+      context.moveTo(0.38, 0);
+      context.lineTo(-0.28, -0.33);
+      context.lineTo(-0.28, 0.33);
+      context.fill();
+      context.restore();
     }
     if (this.cursor) {
       const [x, z] = this.cursor;

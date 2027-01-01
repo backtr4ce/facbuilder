@@ -177,6 +177,7 @@ fn freight_portal_interrupts_bays_and_preserves_a_clear_approach() {
     let mut plan = workshop();
     plan.layers.get_mut("openings").unwrap().amount = 100;
     plan.ports.push(Portal {
+        io: None,
         at: Some((0, -1)),
         kind: "Freight".into(),
         width: 5,
@@ -353,6 +354,7 @@ fn locked_foundation_rejects_an_entrance_that_would_cut_through_it() {
     plan.locked_blocks
         .insert("foundation".into(), foundation.clone());
     plan.ports.push(Portal {
+        io: None,
         at: Some((0, -1)),
         kind: "Freight".into(),
         width: 5,
@@ -428,6 +430,7 @@ fn an_unplaceable_connection_reports_the_request_and_keeps_the_building() {
 
     let mut plan = workshop();
     plan.ports.push(Portal {
+        io: None,
         at: Some((80, 80)),
         kind: "Pedestrian".into(),
         width: 2,
@@ -651,4 +654,36 @@ fn detached_stacks_use_painted_exterior_and_never_enclosed_courtyards() {
     );
     plan.excluded.insert((25, 6));
     assert!(facbuilder::generate(&plan, &catalogue).is_err());
+}
+
+#[test]
+fn freight_door_headers_vary_without_moving_the_opening() {
+    let catalogue = serde_json::from_str(include_str!("../public/catalogue.json")).unwrap();
+    let mut plan = workshop();
+    plan.cells = (0..36)
+        .flat_map(|x| (0..14).map(move |z| (x, z, 1)))
+        .collect();
+    plan.ports.push(facbuilder::plan::Portal {
+        io: None,
+        at: Some((16, -1)),
+        kind: "Freight".into(),
+        width: 5,
+        height: 4,
+        sill: 0,
+        sealed: false,
+    });
+    let headers: BTreeSet<_> = (0..16)
+        .map(|seed| {
+            plan.layers.get_mut("openings").unwrap().seed = seed;
+            let result = facbuilder::generate(&plan, &catalogue).unwrap();
+            assert_eq!(result.ports[0].at, Some((16, -1)));
+            result
+                .blocks
+                .into_iter()
+                .find(|block| block.pos == [16, 4, -1])
+                .unwrap()
+                .id
+        })
+        .collect();
+    assert_eq!(headers.len(), 3);
 }

@@ -13,6 +13,11 @@ export interface Block {
 }
 
 export interface Portal {
+  io?: {
+    name: string;
+    flow: "input" | "output";
+    side: "Auto" | "North" | "South" | "East" | "West";
+  };
   kind: string;
   profileDefault?: boolean;
   at: Site | null;

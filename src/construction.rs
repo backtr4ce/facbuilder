@@ -70,6 +70,7 @@ pub struct Construction<'a> {
     permitted: BTreeSet<&'a str>,
     footprint: RTree<[i64; 2]>,
     blocks: BTreeMap<Position, Block>,
+    pub(crate) io_passages: BTreeMap<Position, String>,
     pub(crate) clear_approaches: BTreeSet<Position>,
 }
 
@@ -161,6 +162,7 @@ impl<'a> Construction<'a> {
             permitted,
             footprint: RTree::bulk_load(points),
             blocks: BTreeMap::new(),
+            io_passages: BTreeMap::new(),
             clear_approaches: BTreeSet::new(),
         })
     }
@@ -383,6 +385,13 @@ impl<'a> Construction<'a> {
             }
         }
 
+        for (pos, name) in &self.io_passages {
+            if self.blocks.contains_key(pos) {
+                return Err(format!(
+                    "Connection {name} is blocked at {pos:?}. Move it or clear the obstruction."
+                ));
+            }
+        }
         self.connect_bars();
         let mut blocks: Vec<_> = std::mem::take(&mut self.blocks).into_values().collect();
         blocks

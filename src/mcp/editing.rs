@@ -149,6 +149,7 @@ impl Open {
 #[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum View {
+    Connections,
     Settings,
     Blocks,
     Slice,
@@ -196,6 +197,24 @@ impl Read {
         let offset = self.offset.unwrap_or(0);
         let data = match self.view {
             View::Project => document,
+            View::Connections => {
+                let plan: Plan =
+                    serde_json::from_value(document["plan"].clone()).map_err(|e| e.to_string())?;
+                let layout = facbuilder::layout::design(&plan)?;
+                let runs = layout.fronts.iter().map(|front| {
+                    json!({
+                        "side": facbuilder::plan::Side::from_normal(front.outward),
+                        "zone": front.zone,
+                        "first": front.wall.first(),
+                        "last": front.wall.last(),
+                        "width": front.wall.len(),
+                        "eave": layout.masses[&front.zone].eave,
+                        "outward": front.outward
+                    })
+                });
+                let walls = page(runs, offset);
+                json!({"connections":generate(&document)?.ports,"walls":walls})
+            }
             View::Settings => {
                 let plan = document["plan"].as_object_mut().ok_or("Invalid plan")?;
                 for field in ["cells", "edits", "locked_blocks"] {
@@ -264,9 +283,72 @@ impl Read {
     }
 }
 
+#[derive(Deserialize, serde::Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum Flow {
+    Input,
+    Output,
+}
+
+#[derive(Deserialize, serde::Serialize, JsonSchema)]
+enum Transport {
+    Conveyor,
+    Pipe,
+    Shaft,
+    Cable,
+    Freight,
+    Rail,
+    Pedestrian,
+    Custom,
+}
+
+#[derive(Deserialize, serde::Serialize, JsonSchema)]
+enum WallSide {
+    North,
+    East,
+    South,
+    West,
+    Auto,
+}
+
+fn set_connection(plan: &mut Value, name: &str, replacement: Option<Value>) -> Result<()> {
+    if plan["layers"]["openings"]["locked"] == true
+        || plan["locked_blocks"].get("openings").is_some()
+    {
+        return Err("Unlock the openings layer before editing connections.".into());
+    }
+    let ports = plan["ports"].as_array_mut().ok_or("Missing ports")?;
+    let index = ports.iter().position(|port| port["io"]["name"] == name);
+    match (index, replacement) {
+        (Some(i), Some(port)) => ports[i] = port,
+        (None, Some(port)) => ports.push(port),
+        (Some(i), None) => {
+            ports.remove(i);
+        }
+        (None, None) => return Err(format!("No input or output named {name}")),
+    }
+    Ok(())
+}
+
 #[derive(Deserialize, JsonSchema)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 enum Operation {
+    /// Add a required wall passage or replace a named one. Other ports are retained. North is -Z, East is +X. Omit at for automatic placement. Does not place machinery.
+    SetIo {
+        name: String,
+        flow: Flow,
+        kind: Transport,
+        side: Option<WallSide>,
+        /// Wall center [x,z] from the connections view.
+        at: Option<[i32; 2]>,
+        /// Defaults to the chosen transport's standard size.
+        width: Option<i32>,
+        height: Option<i32>,
+        /// Bottom elevation in blocks above the walking surface.
+        sill: Option<i32>,
+    },
+    /// Remove only the named input or output.
+    RemoveIo { name: String },
     /// Update only supplied settings. Layers and palette merge by name. Arrays replace the previous list.
     Configure {
         profile: Option<Value>,
@@ -346,6 +428,32 @@ fn apply(document: &mut Value, operations: Vec<Operation>) -> Result<()> {
         };
         let plan = &mut document["plan"];
         match op {
+            Operation::SetIo {
+                name,
+                flow,
+                kind,
+                side,
+                at,
+                width,
+                height,
+                sill,
+            } => {
+                let name = name.trim();
+                let (w, h) = match kind {
+                    Transport::Conveyor => (3, 2),
+                    Transport::Freight => (5, 5),
+                    Transport::Rail => (7, 6),
+                    Transport::Pedestrian => (2, 3),
+                    Transport::Custom => (3, 3),
+                    _ => (1, 1),
+                };
+                let port = json!({
+                    "io":{"name":name,"flow":flow,"side":side.unwrap_or(WallSide::Auto)},
+                    "kind":kind,"at":at,"width":width.unwrap_or(w),"height":height.unwrap_or(h),"sill":sill.unwrap_or(0),"sealed":false
+                });
+                set_connection(plan, name, Some(port))?;
+            }
+            Operation::RemoveIo { name } => set_connection(plan, name.trim(), None)?,
             Operation::Configure {
                 profile,
                 clearance,

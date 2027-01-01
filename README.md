@@ -136,6 +136,31 @@ batches. `save_session` returns a design code by default or NBT when given
 `schematic_name`. Pass the latest revision to history, save and
 `close_session`. Keep the session open until the user has loaded the result.
 
+### Factory inputs and outputs
+
+Call `read_session` with `view: "connections"` to find existing openings and
+wall runs with endpoints, outward normals and eave heights. For example,
+use this `operations` array in `edit_session` for a hall with a north wall
+at z = −1 and a free east wall.
+
+```json
+[
+  {"op":"set_io","name":"Ore","flow":"input","kind":"Conveyor","side":"North","at":[8,-1],"sill":1},
+  {"op":"set_io","name":"Steam","flow":"output","kind":"Pipe","side":"East","sill":3}
+]
+```
+
+Omit `at` to choose a center automatically. Set `width` and `height` to
+override the opening size. Each `set_io` replaces the complete request
+with that name and keeps unrelated requests. Use
+`{"op":"remove_io","name":"Steam"}` to delete one. Inspect the resolved
+coordinates with `connections` after committing.
+
+The plan shows teal arrows pointing in and rust arrows pointing out.
+These openings reserve a clear passage through the wall and one block on
+each side. A blocked passage rejects the edit. Install machinery or
+conveyors separately.
+
 ### Standalone tools
 
 - `create_design` generates an editable design from inclusive footprint

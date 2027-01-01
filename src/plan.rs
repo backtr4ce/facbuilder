@@ -111,6 +111,8 @@ pub struct Zone {
 
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Portal {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub io: Option<Connection>,
     pub at: Option<Site>,
     pub kind: String,
     pub width: i32,
@@ -158,7 +160,34 @@ pub enum Shaft {
     Wide,
 }
 
-#[derive(Default, Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Deserialize, Serialize)]
+pub struct Connection {
+    pub name: String,
+    pub flow: Flow,
+    #[serde(default)]
+    pub side: Side,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Flow {
+    Input,
+    Output,
+}
+
+impl Side {
+    pub fn from_normal(normal: Site) -> Self {
+        match normal {
+            (0, -1) => Self::North,
+            (1, 0) => Self::East,
+            (0, 1) => Self::South,
+            (-1, 0) => Self::West,
+            _ => unreachable!("cardinal wall normal"),
+        }
+    }
+}
+
+#[derive(Default, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub enum Side {
     #[default]
     Auto,
@@ -360,6 +389,20 @@ impl Plan {
             .any(|p| p.width < 1 || p.height < 1 || p.sill < 0 || p.height > 384 || p.sill > 384)
         {
             return Err("Invalid connection dimensions.".into());
+        }
+        let mut names = BTreeSet::new();
+        for port in &self.ports {
+            if let Some(io) = &port.io {
+                if io.name.trim().is_empty() || !names.insert(io.name.trim()) {
+                    return Err("Each input and output needs a unique nonempty name.".into());
+                }
+                if port.sealed || !self.layer("openings").enabled {
+                    return Err(format!(
+                        "{} needs an open passage. Enable Openings and remove decorative sealing.",
+                        io.name
+                    ));
+                }
+            }
         }
         self.preflight().map_err(|error| error.to_string())
     }

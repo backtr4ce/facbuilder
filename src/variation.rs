@@ -25,6 +25,9 @@ pub enum Decision {
     Partition = 14,
     BrickCourses = 15,
     WindowStyle = 16,
+    BayRhythm = 17,
+    FrameStyle = 18,
+    DoorStyle = 19,
 }
 
 impl Layer {

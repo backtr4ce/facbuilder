@@ -1,6 +1,6 @@
 use crate::construction::{Construction, Shape};
 use crate::layout::{Front, Layout};
-use crate::plan::{Portal, Site, step};
+use crate::plan::{Portal, Side, Site, step};
 use crate::variation::Decision;
 use std::collections::BTreeSet;
 
@@ -31,6 +31,14 @@ fn locate<'a>(
         std::cmp::Reverse((train_approach, visible, front.wall.len()))
     });
     for front in candidates {
+        let side = Side::from_normal(front.outward);
+        if request
+            .io
+            .as_ref()
+            .is_some_and(|io| io.side != Side::Auto && io.side != side)
+        {
+            continue;
+        }
         let eave = layout.masses[&front.zone].eave;
         if request.sill + request.height >= eave || front.wall.len() < width {
             continue;
@@ -56,6 +64,9 @@ fn locate<'a>(
 
             let mut proposal = request.clone();
             proposal.at = Some(center);
+            if let Some(io) = &mut proposal.io {
+                io.side = side;
+            }
             return Ok(Entrance {
                 front,
                 start,
@@ -69,6 +80,98 @@ fn locate<'a>(
     ))
 }
 
+#[derive(Clone, Copy)]
+enum Light {
+    Lancet,
+    Paired,
+    Ribbon,
+    Twin,
+    Arch,
+    Arcade,
+    Transom,
+    Fanlight,
+    Industrial,
+}
+#[derive(Clone, Copy)]
+enum Frame {
+    Stone,
+    Timber,
+    Steel,
+    Keystone,
+}
+#[derive(Clone, Copy)]
+struct Motif {
+    light: Light,
+    frame: Frame,
+    width: usize,
+}
+
+fn scope(front: &Front) -> usize {
+    let (x, z) = front.wall[0];
+    let position = ((x as u32 as u64) << 32) | z as u32 as u64;
+    (position.rotate_left(13) as usize) ^ front.zone
+}
+
+// Mirror accents at the ends of the elevation. Long runs use a repeating
+// two- or three-bay rhythm, so adjacent halls can have distinct compositions.
+fn motif(plan: &crate::plan::Plan, front: &Front, ordinal: usize) -> Motif {
+    use Light::*;
+    let settings = plan.layer("openings");
+    let key = scope(front);
+    let interval = settings.sample(Decision::BayRhythm, key, 2..=3) as usize;
+    let inset = ordinal.min(front.bays.len() - 1 - ordinal);
+    let accent = if front.bays.len() == 2 {
+        ordinal == 1
+    } else {
+        inset.is_multiple_of(interval)
+    };
+    let lights = [
+        Paired, Arch, Ribbon, Industrial, Fanlight, Arcade, Twin, Transom, Lancet,
+    ];
+    let primary = settings.sample(Decision::WindowStyle, key, 0..=8) as usize;
+    let index = if accent {
+        (primary + 3) % lights.len()
+    } else {
+        primary
+    };
+    let frames = [Frame::Stone, Frame::Keystone, Frame::Steel, Frame::Timber];
+    let base = settings.sample(Decision::FrameStyle, key, 0..=3) as usize;
+    let frame = if plan.profile.spec.timber && !accent {
+        Frame::Timber
+    } else {
+        frames[(base + usize::from(accent)) % frames.len()]
+    };
+    let preferred =
+        plan.profile.spec.window_width + settings.sample(Decision::OpeningWidth, key, -1..=1);
+    Motif {
+        light: lights[index],
+        frame,
+        width: (preferred + i32::from(accent)).max(2) as usize,
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Door {
+    Service,
+    Timber,
+    Flat,
+    Stepped,
+    Divided,
+}
+fn doorway(plan: &crate::plan::Plan, entrance: &Entrance<'_>) -> Door {
+    let request = &entrance.request;
+    let key = scope(entrance.front).wrapping_add(entrance.start);
+    let draw = plan
+        .layer("openings")
+        .sample(Decision::DoorStyle, key, 0..=2) as usize;
+    match request.kind.as_str() {
+        "Rail" => [Door::Divided, Door::Stepped, Door::Flat][draw],
+        "Freight" => [Door::Stepped, Door::Timber, Door::Divided][draw],
+        "Pedestrian" => [Door::Timber, Door::Flat, Door::Stepped][draw],
+        _ => Door::Service,
+    }
+}
+
 impl Construction<'_> {
     pub fn openings(&mut self) -> Result<Vec<Portal>, String> {
         let settings = self.plan.layer("openings");
@@ -79,12 +182,26 @@ impl Construction<'_> {
         let mut reserved = BTreeSet::new();
         let mut entrances = Vec::new();
         let mut requests: Vec<_> = self.plan.ports.iter().collect();
-        requests.sort_by_key(|request| (request.at.is_none(), -request.width));
+        requests.sort_by_key(|request| {
+            (
+                request.at.is_none(),
+                // Keep an existing pinned doorway when a new I/O request conflicts.
+                request.at.is_some() && request.io.is_some(),
+                request.io.as_ref().is_none_or(|io| io.side == Side::Auto),
+                -request.width,
+            )
+        });
 
         for request in requests {
             let entrance = match locate(self.layout, request, &reserved) {
                 Ok(entrance) => entrance,
                 Err(message) => {
+                    if let Some(io) = &request.io {
+                        return Err(format!(
+                            "{}: {message} Try another side or position.",
+                            io.name
+                        ));
+                    }
                     self.warnings.push(message);
                     continue;
                 }
@@ -104,7 +221,11 @@ impl Construction<'_> {
             }
 
             for (ordinal, bay) in front.bays.iter().enumerate() {
-                let coverage = settings.sample(Decision::Glazing, ordinal, 0..=99);
+                let coverage = settings.sample(
+                    Decision::Glazing,
+                    scope(front).wrapping_add(ordinal),
+                    0..=99,
+                );
                 if coverage >= settings.amount.clamp(0, 100) {
                     continue;
                 }
@@ -116,7 +237,14 @@ impl Construction<'_> {
                 let panel = &front.wall[bay.start + 1..end];
                 let free_spans = panel.split(|site| reserved.contains(site));
                 for span in free_spans.filter(|span| !span.is_empty()) {
-                    self.glaze_panel(front, span, sill, height, eave);
+                    self.glaze_panel(
+                        front,
+                        span,
+                        sill,
+                        height,
+                        eave,
+                        motif(self.plan, front, ordinal),
+                    );
                 }
             }
         }
@@ -129,94 +257,97 @@ impl Construction<'_> {
         Ok(proposals)
     }
 
-    fn glaze_panel(&mut self, front: &Front, panel: &[Site], sill: i32, height: i32, eave: i32) {
-        let preferred = self.plan.profile.spec.window_width;
-        let settings = self.plan.layer("openings");
-        let variation = settings.sample(Decision::OpeningWidth, front.zone, -1..=1);
-        let style = settings.sample(Decision::WindowStyle, front.zone, 0..=8);
-        let desired = match style {
-            0 => 1,
-            1 | 2 => panel.len(),
-            3 => 2,
-            _ => (preferred + variation).max(2) as usize,
+    fn glaze_panel(
+        &mut self,
+        front: &Front,
+        panel: &[Site],
+        sill: i32,
+        height: i32,
+        eave: i32,
+        motif: Motif,
+    ) {
+        let desired = match motif.light {
+            Light::Ribbon | Light::Paired | Light::Arcade | Light::Fanlight => panel.len(),
+            Light::Lancet => 1,
+            Light::Twin => 2,
+            _ => motif.width,
         };
         let width = panel.len().min(desired);
         let offset = (panel.len() - width) / 2;
         let window = &panel[offset..offset + width];
-
-        if style == 6 && width >= 3 {
-            for site in window.iter().step_by(2) {
-                self.window(front, std::slice::from_ref(site), sill, height);
-            }
-        } else if style == 7 && height >= 3 {
-            self.window(front, window, sill, height - 2);
-            self.window(front, window, sill + height - 1, 1);
-        } else if style == 8 && width >= 3 && height >= 2 {
-            for (index, site) in window.iter().enumerate() {
-                let inset = i32::from(index == 0 || index + 1 == width);
-                self.window(front, std::slice::from_ref(site), sill, height - inset);
-            }
-        } else if style == 1 && width >= 3 {
-            let mullion = width / 2;
-            self.window(front, &window[..mullion], sill, height);
-            self.window(front, &window[mullion + 1..], sill, height);
-        } else if style == 2 {
-            self.window(front, window, sill + (height - 2).max(0), height.min(2));
-        } else if style == 3 {
-            self.window(front, window, sill, height);
-            if eave - sill - height >= 4 {
-                self.window(front, window, eave - 3, 1);
-            }
-        } else if style == 4 && width >= 3 && height >= 2 {
-            self.window(front, window, sill, height - 1);
-            for &site in &window[1..width - 1] {
-                self.place("openings", site, sill + height - 1, "glass", Shape::Full);
-                let outside = step(site, front.outward, 1);
-                if self.exterior(outside) {
-                    self.remove(outside, sill + height - 1);
-                    self.place(
-                        "openings",
-                        outside,
-                        sill + height,
-                        "trim",
-                        Shape::Slab { upper: true },
-                    );
-                }
-            }
-        } else {
-            self.window(front, window, sill, height);
-            if eave - sill - height >= 6 {
-                self.window(front, window, eave - 4, height.min(2));
-            }
+        let mut base = sill;
+        let mut rise = height;
+        if matches!(motif.light, Light::Ribbon) {
+            rise = height.min(2);
+            base += height - rise;
         }
-    }
-
-    fn window(&mut self, front: &Front, window: &[Site], sill: i32, height: i32) {
-        let tangent = (-front.outward.1, front.outward.0);
-        for (index, &site) in window.iter().enumerate() {
+        for (i, &site) in window.iter().enumerate() {
+            let edge = i == 0 || i + 1 == width;
+            let center = i == width / 2;
+            let arched = matches!(motif.light, Light::Arch | Light::Fanlight);
+            let inset = i32::from(arched && width >= 3 && edge && rise >= 2);
+            let head = base + rise - inset;
             let outside = step(site, front.outward, 1);
             let projects = self.exterior(outside);
-            for level in sill..sill + height {
-                self.place("openings", site, level, "glass", Shape::Full);
+            for y in base..head {
+                let divider = match motif.light {
+                    Light::Paired if width >= 3 && center => Some("brick"),
+                    Light::Arcade if width >= 3 && i % 2 == 1 && i + 1 < width => Some("trim"),
+                    Light::Transom if rise >= 3 && y == head - 2 => Some("wood"),
+                    Light::Fanlight if rise >= 3 && y == base + rise - 2 => Some("iron"),
+                    Light::Industrial if width >= 3 && center && y < head - 1 => Some("iron"),
+                    _ => None,
+                };
+                self.place("openings", site, y, divider.unwrap_or("glass"), Shape::Full);
                 if projects {
-                    self.remove(outside, level);
+                    self.remove(outside, y);
                 }
             }
-            if !projects {
-                continue;
+            if projects {
+                let tangent = (-front.outward.1, front.outward.0);
+                let facing = step((0, 0), tangent, if i == 0 { -1 } else { 1 });
+                let (role, lintel) = match motif.frame {
+                    Frame::Timber => ("wood", Shape::Slab { upper: false }),
+                    Frame::Steel => ("iron", Shape::Full),
+                    Frame::Keystone if center => ("trim", Shape::Full),
+                    _ if edge => (
+                        "trim",
+                        Shape::Stair {
+                            facing,
+                            inverted: true,
+                        },
+                    ),
+                    _ => ("trim", Shape::Slab { upper: true }),
+                };
+                let ledge = if matches!(motif.frame, Frame::Timber) {
+                    "wood"
+                } else {
+                    "trim"
+                };
+                self.place(
+                    "openings",
+                    outside,
+                    base - 1,
+                    ledge,
+                    Shape::Slab { upper: true },
+                );
+                self.place("openings", outside, head, role, lintel);
             }
-            let ledge = Shape::Slab { upper: true };
-            self.place("openings", outside, sill - 1, "trim", ledge);
-            let lintel = if index == 0 || index + 1 == window.len() {
-                let side = if index == 0 { -1 } else { 1 };
-                Shape::Stair {
-                    facing: step((0, 0), tangent, side),
-                    inverted: true,
+        }
+        // A second register of smaller lights follows the same bay centerline.
+        if matches!(motif.light, Light::Twin | Light::Arcade | Light::Industrial)
+            && eave >= sill + height + 5
+        {
+            for (i, &site) in window.iter().enumerate() {
+                if width > 3 && i == width / 2 {
+                    continue;
                 }
-            } else {
-                ledge
-            };
-            self.place("openings", outside, sill + height, "trim", lintel);
+                let outside = step(site, front.outward, 1);
+                self.place("openings", site, eave - 3, "glass", Shape::Full);
+                if self.exterior(outside) {
+                    self.remove(outside, eave - 3);
+                }
+            }
         }
     }
 
@@ -225,6 +356,12 @@ impl Construction<'_> {
         let front = entrance.front;
         let span = entrance.span();
         let head = request.sill + request.height;
+        let style = doorway(self.plan, entrance);
+        let beam = match style {
+            Door::Timber => "wood",
+            Door::Stepped => "trim",
+            _ => "iron",
+        };
 
         for index in span.clone() {
             let site = front.wall[index];
@@ -235,31 +372,76 @@ impl Construction<'_> {
                     let panel = if level == head - 1 { "glass" } else { "wood" };
                     self.place("openings", site, level, panel, Shape::Full);
                 } else {
+                    if let Some(io) = &request.io {
+                        let inside = step(site, front.outward, -1);
+                        for (x, z) in [inside, site, outside] {
+                            self.io_passages.insert([x, level, z], io.name.clone());
+                        }
+                    }
                     for (x, z) in [site, outside] {
                         self.clear_approaches.insert([x, level, z]);
                     }
                     self.remove(site, level);
                 }
             }
-            self.place("openings", site, head, "iron", Shape::Full);
+            self.place("openings", site, head, beam, Shape::Full);
 
             let eave = self.layout.masses[&front.zone].eave;
-            let transom = matches!(request.kind.as_str(), "Rail" | "Freight" | "Pedestrian");
-            if transom && head + 3 < eave {
-                let end = index == span.start || index + 1 == span.end;
-                let height = if end { 1 } else { 2 };
-                for level in head + 1..=head + height {
-                    self.place("openings", site, level, "glass", Shape::Full);
+            let edge = index == span.start || index + 1 == span.end;
+            let middle = index == span.start + span.len() / 2;
+            let lights = match style {
+                Door::Service => 0,
+                Door::Stepped if !edge => 2,
+                Door::Divided => 2,
+                _ => 1,
+            };
+            if lights > 0 && head + lights + 1 < eave {
+                for level in head + 1..=head + lights {
+                    let bar =
+                        matches!(style, Door::Divided) && (index - span.start) % 3 == 2 && !edge;
+                    self.place(
+                        "openings",
+                        site,
+                        level,
+                        if bar { "iron" } else { "glass" },
+                        Shape::Full,
+                    );
                     self.remove(outside, level);
                 }
                 if self.exterior(outside) {
-                    let cap = Shape::Slab { upper: false };
-                    self.place("openings", outside, head + height + 1, "trim", cap);
+                    let cap = if middle && matches!(style, Door::Stepped) {
+                        Shape::Full
+                    } else {
+                        Shape::Slab { upper: false }
+                    };
+                    self.place(
+                        "openings",
+                        outside,
+                        head + lights + 1,
+                        if matches!(style, Door::Timber) {
+                            "wood"
+                        } else {
+                            "trim"
+                        },
+                        cap,
+                    );
                 }
             }
             if self.exterior(outside) {
-                let canopy = Shape::Slab { upper: false };
-                self.place("openings", outside, head, "trim", canopy);
+                let (role, canopy) = match style {
+                    Door::Timber => ("wood", Shape::Slab { upper: true }),
+                    Door::Divided => ("iron", Shape::Full),
+                    Door::Stepped if edge => (
+                        "trim",
+                        Shape::Stair {
+                            facing: (-front.outward.0, -front.outward.1),
+                            inverted: true,
+                        },
+                    ),
+                    Door::Service => ("roof", Shape::Slab { upper: false }),
+                    _ => ("trim", Shape::Slab { upper: false }),
+                };
+                self.place("openings", outside, head, role, canopy);
             }
         }
 
@@ -273,7 +455,15 @@ impl Construction<'_> {
                     site
                 };
                 for level in request.sill..=head {
-                    let role = if level == head { "trim" } else { "base" };
+                    let role = match style {
+                        _ if level == head => "trim",
+                        _ if level == request.sill => "base",
+                        Door::Timber => "wood",
+                        Door::Service | Door::Divided => "iron",
+                        Door::Stepped if (level - request.sill) % 2 == 0 => "trim",
+                        Door::Stepped => "brick",
+                        Door::Flat => "base",
+                    };
                     self.place("openings", jamb, level, role, Shape::Full);
                 }
             }

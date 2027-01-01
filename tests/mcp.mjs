@@ -163,6 +163,88 @@ const schematic = await success("save_session", {
   schematic_name: "Edited",
 });
 assert.equal(gunzipSync(Buffer.from(schematic.nbt_base64, "base64"))[0], 10);
+const works = await success("open_session", {
+  footprint: { rows: Array.from({ length: 18 }, (_, z) => [z, 0, 28]) },
+});
+const ioSession = works.session_id;
+const directions = [
+  {
+    op: "set_io",
+    name: "Ore",
+    flow: "input",
+    kind: "Conveyor",
+    side: "North",
+    at: [8, -1],
+    sill: 1,
+  },
+  {
+    op: "set_io",
+    name: "Steam",
+    flow: "output",
+    kind: "Pipe",
+    side: "East",
+    sill: 3,
+  },
+];
+const changeIO = (revision, operations, preview = false) =>
+  call("edit_session", {
+    session_id: ioSession,
+    revision,
+    operations,
+    preview,
+  });
+const connections = () =>
+  success("read_session", { view: "connections", session_id: ioSession });
+const trial = await changeIO(0, directions, true);
+assert.equal(trial.isError, false, JSON.stringify(trial.content));
+assert.equal((await connections()).data.connections.length, 1);
+assert.equal((await changeIO(0, directions)).isError, false);
+const view = await connections();
+assert.equal(view.data.connections.length, 3);
+assert(view.data.walls.items.some((w) => w.side === "North"));
+const ore = view.data.connections.find((c) => c.io?.name === "Ore");
+assert.deepEqual(ore.at, [8, -1]);
+assert.equal(ore.width, 3);
+assert.equal(ore.height, 2);
+assert.equal(ore.io.flow, "input");
+const steam = view.data.connections.find((c) => c.io?.name === "Steam");
+assert.equal(steam.at[0], 29);
+assert.equal(steam.io.flow, "output");
+const passage = await success("read_session", {
+  session_id: ioSession,
+  view: "blocks",
+  min: [7, 1, -2],
+  max: [9, 2, 0],
+});
+assert.deepEqual(passage.data.items, []);
+assert((await changeIO(1, [{ ...directions[0], at: [8, 8] }])).isError);
+assert(
+  (
+    await changeIO(1, [
+      { op: "fill", min: [8, 1, -1], max: [8, 1, -1], id: "minecraft:bricks" },
+    ])
+  ).isError,
+);
+assert.equal((await connections()).revision, 1);
+const ioSaved = await success("save_session", {
+  session_id: ioSession,
+  revision: 1,
+});
+assert.deepEqual(
+  (await success("inspect_design", { code: ioSaved.design_code })).connections,
+  view.data.connections,
+);
+const changed = await changeIO(1, [
+  { ...directions[0], at: [12, -1] },
+  { op: "remove_io", name: "Steam" },
+]);
+assert.equal(changed.structuredContent.summary.connections.length, 2);
+assert.deepEqual(
+  changed.structuredContent.summary.connections.find((p) => p.io).at,
+  [12, -1],
+);
+await success("close_session", { session_id: ioSession, revision: 2 });
+
 const second = await success("open_session", {
   footprint: { rows: Array.from({ length: 10 }, (_, z) => [z, 0, 12]) },
 });
@@ -282,6 +364,17 @@ try {
     update.summary.blocks.toLocaleString() + " blocks",
   );
   await success("close_session", { session_id: shared, revision: 1 });
+  await page.locator("#project-menu summary").click();
+  await page.locator("#design-code").click();
+  await page.locator("#design-code-text").fill(ioSaved.design_code);
+  await page.locator("#open-code").click();
+  await page.locator("#design-code-dialog").waitFor({ state: "hidden" });
+  await page.screenshot({ path: "/tmp/io-building.png" });
+  await page.locator("#mode").click();
+  await page.getByRole("button", { name: "Connection", exact: true }).click();
+  await page.getByRole("button", { name: /Ore .*input/ }).waitFor();
+  await page.getByRole("button", { name: /Steam .*output/ }).waitFor();
+  await page.screenshot({ path: "/tmp/io-plan.png" });
 } finally {
   await browser.close();
 }
