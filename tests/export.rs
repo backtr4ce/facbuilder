@@ -30,3 +30,11 @@ fn sparse_structure_preserves_offsets_and_distinct_states() {
     assert!(matches!(&structure["palette"], Value::List(states) if states.len() == 2));
     assert!(matches!(&structure["blocks"], Value::List(entries) if entries.len() == 3));
 }
+
+#[test]
+fn empty_export_has_a_specific_failure() {
+    assert!(matches!(
+        export::encode(&[]),
+        Err(export::ExportError::Empty)
+    ));
+}

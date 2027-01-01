@@ -281,9 +281,10 @@ impl Foundry {
                 );
             }
             let design = Project::decode(&input.code)?.generate()?;
+            let encoded = export::encode(&design.blocks).map_err(|error| error.to_string())?;
             Ok(json!({
                 "filename": format!("{name}.nbt"),
-                "nbt_base64": export::encode(&design.blocks)?,
+                "nbt_base64": encoded,
                 "warnings": design.warnings,
             }))
         })

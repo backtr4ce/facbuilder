@@ -6,6 +6,22 @@ use flate2::{Compression, write::GzEncoder};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+#[derive(Debug, thiserror::Error)]
+pub enum ExportError {
+    #[error("No blocks to export")]
+    Empty,
+    #[error("Structure axis exceeds NBT integer range")]
+    Axis(#[from] std::num::TryFromIntError),
+    #[error("Bounding volume exceeds signed 32-bit indexing")]
+    Volume,
+    #[error("Cannot serialize schematic: {0}")]
+    Serialize(#[from] fastnbt::error::Error),
+    #[error("Cannot compress schematic: {0}")]
+    Compress(#[from] std::io::Error),
+    #[error("{0} bytes exceeds the profile’s 256 KB schematic limit")]
+    UploadLimit(usize),
+}
+
 const DATA_VERSION: i32 = 3955;
 // Create's ClientSchematicLoader and ServerSchematicLoader use decimal KB.
 const MAX_UPLOAD_BYTES: usize = 256_000;
@@ -40,8 +56,8 @@ struct Bounds {
 }
 
 impl Bounds {
-    fn enclosing(blocks: &[Block]) -> Result<Self, String> {
-        let first = blocks.first().ok_or("No blocks to export")?;
+    fn enclosing(blocks: &[Block]) -> Result<Self, ExportError> {
+        let first = blocks.first().ok_or(ExportError::Empty)?;
         let mut origin = first.pos;
         let mut maximum = first.pos;
 
@@ -56,11 +72,8 @@ impl Bounds {
         let mut volume = 1_i32;
         for axis in 0..3 {
             let span = i64::from(maximum[axis]) - i64::from(origin[axis]) + 1;
-            size[axis] =
-                i32::try_from(span).map_err(|_| "Structure axis exceeds NBT integer range")?;
-            volume = volume
-                .checked_mul(size[axis])
-                .ok_or("Bounding volume exceeds signed 32-bit indexing")?;
+            size[axis] = i32::try_from(span)?;
+            volume = volume.checked_mul(size[axis]).ok_or(ExportError::Volume)?;
         }
 
         Ok(Self { origin, size })
@@ -72,7 +85,7 @@ impl Bounds {
 }
 
 impl<'a> Structure<'a> {
-    fn from_blocks(blocks: &'a [Block]) -> Result<Self, String> {
+    fn from_blocks(blocks: &'a [Block]) -> Result<Self, ExportError> {
         let bounds = Bounds::enclosing(blocks)?;
         let mut palette = Vec::new();
         let mut indices = BTreeMap::new();
@@ -105,17 +118,14 @@ impl<'a> Structure<'a> {
     }
 }
 
-pub fn encode(blocks: &[Block]) -> Result<String, String> {
+pub fn encode(blocks: &[Block]) -> Result<String, ExportError> {
     let structure = Structure::from_blocks(blocks)?;
     let mut encoder = GzEncoder::new(Vec::new(), Compression::best());
-    fastnbt::to_writer(&mut encoder, &structure).map_err(|error| error.to_string())?;
-    let compressed = encoder.finish().map_err(|error| error.to_string())?;
+    fastnbt::to_writer(&mut encoder, &structure)?;
+    let compressed = encoder.finish()?;
 
     if compressed.len() > MAX_UPLOAD_BYTES {
-        return Err(format!(
-            "{} bytes exceeds the profile’s 256 KB schematic limit",
-            compressed.len()
-        ));
+        return Err(ExportError::UploadLimit(compressed.len()));
     }
 
     Ok(STANDARD.encode(compressed))

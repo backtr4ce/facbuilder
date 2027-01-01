@@ -15,7 +15,7 @@ async fn design(plan: Plan, download: bool) -> Result<Design, ServerFnError> {
         let catalogue = CATALOGUE.get().ok_or("Missing material catalogue")?;
         let mut result = generate(&plan, catalogue)?;
         if download {
-            result.nbt = Some(export::encode(&result.blocks)?);
+            result.nbt = Some(export::encode(&result.blocks).map_err(|error| error.to_string())?);
         }
         Ok::<Design, String>(result)
     })
