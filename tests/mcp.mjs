@@ -218,6 +218,31 @@ try {
     committed.summary.blocks.toLocaleString() + " blocks",
   );
   assert(await page.locator("#export").isEnabled());
+  await page.locator("#project-menu summary").click();
+  await page.locator("#design-code").click();
+  await page.locator("#session-start").click();
+  await page
+    .locator("#session-message")
+    .getByText(/Share the selected/)
+    .waitFor();
+  const shared = await page.locator("#session-id").inputValue();
+  const update = await success("edit_session", {
+    session_id: shared,
+    revision: 0,
+    operations: [{ op: "configure", clearance: 12 }],
+  });
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.locator("#session-load").click();
+  await page.locator("#design-code-dialog").waitFor({ state: "hidden" });
+  assert.equal(
+    await page.getByLabel("Clear height", { exact: true }).inputValue(),
+    "12",
+  );
+  assert.equal(
+    await page.locator("#summary").innerText(),
+    update.summary.blocks.toLocaleString() + " blocks",
+  );
+  await success("close_session", { session_id: shared, revision: 1 });
 } finally {
   await browser.close();
 }

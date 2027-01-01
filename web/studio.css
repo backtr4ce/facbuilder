@@ -346,3 +346,14 @@ input[type="range"] {
   text-align: left;
   border-color: transparent;
 }
+
+#design-code-dialog hr {
+  margin: 18px 0;
+  border-color: var(--line);
+}
+
+#session-id {
+  width: 100%;
+  font-family: monospace;
+  margin-bottom: 10px;
+}

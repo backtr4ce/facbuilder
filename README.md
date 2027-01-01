@@ -79,6 +79,65 @@ Run Foundry, then connect a Streamable HTTP MCP client to
 `http://127.0.0.1:8147/mcp`. In Codex, register it with
 `codex mcp add foundry --url http://127.0.0.1:8147/mcp`.
 
+### Edit a building with an agent
+
+In **Project → Design code / MCP**, click **Start session** to create a copy
+of the current project. Copy the short session ID and give it to an agent
+connected to this same Foundry server. For example, ask it to inspect the
+roof, try two chimneys, and report the changed blocks before committing.
+Use **Load session** with that ID to bring the latest revision back into
+the editor. Loading replaces your local project after confirmation. Local
+changes and session edits stay separate until you load. Save the result as
+a project or design code to keep it.
+
+Anyone with server access and the ID can edit or close that session.
+Sessions are held in memory for an hour after last use and disappear on
+restart. There are up to 32 sessions with 128 MiB of shared compressed
+storage. Close finished sessions to free space.
+
+### Agent workflow
+
+1. With a shared ID, call `read_session` with `view: "settings"` to get the
+   current revision. To start independently, call `open_session` with one of
+   `code`, `project`, or `footprint`. A footprint takes the same arguments
+   as `create_design`.
+2. Use `read_session` with `materials` to find valid families, `cells` for
+   resolved [x,z,zone] rows, `slice` and a height `y` for a map, or `blocks`
+   for exact IDs and states. Blocks and cells return up to 200 entries. Pass
+   `next_offset` as `offset` for the next page. Use `project` for full JSON.
+3. Pass the revision to `edit_session`. For example, preview a grouped pair
+   of roof stacks and a new window layout with these arguments.
+
+```json
+{
+  "session_id": "<shared ID>",
+  "revision": 0,
+  "preview": true,
+  "operations": [
+    {"op": "layer", "name": "details", "enabled": true, "count": 2, "beside": false},
+    {"op": "layer", "name": "openings", "seed": 321}
+  ]
+}
+```
+
+Review the warnings and added, changed and removed counts. Repeat with
+`preview: false` to commit. Read again after a stale revision error.
+A rejected edit changes nothing. `configure` sets plan fields, merges
+palette roles and replaces supplied zones, ports or exclusions. `rectangle`
+adds, rezones or removes interior cells using inclusive [x,z] corners.
+`fill` places manual blocks between inclusive [x,y,z] corners. Use the same
+corners for a single block, an empty ID for air, or `replace` to match a
+specific material. Copy valid state properties from a similar placed block.
+`reset` clears manual overrides in the box. Each batch allows 256 operations
+and up to 32,768 total fill and rectangle positions.
+
+Use `history_session` with direction `undo` or `redo` for the last 20
+batches. `save_session` returns a design code by default or NBT when given
+`schematic_name`. Pass the latest revision to history, save and
+`close_session`. Keep the session open until the user has loaded the result.
+
+### Standalone tools
+
 - `create_design` generates an editable design from inclusive footprint
   rows in the form `[z, first_x, last_x]`. It returns a compact design code
   and a summary. Ask the model to give you the complete code.
@@ -87,7 +146,7 @@ Run Foundry, then connect a Streamable HTTP MCP client to
 - `export_schematic` returns the requested filename and Base64 NBT bytes.
   Decode the bytes to that filename, or use the editor's regular NBT download.
 
-Choose **Project → Design code** in Foundry and paste the code to open it. **Copy code**
+Choose **Project → Design code / MCP** in Foundry and paste the code to open it. **Copy code**
 shares the current editable project, including alternatives and manual edits.
 Both the editor and MCP accept standard Base64 containing UTF-8 project JSON
 or gzip-compressed project JSON. For very large plans, use the editor's JSON

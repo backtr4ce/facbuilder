@@ -23,7 +23,7 @@
         <div class="project-actions">
           <button id="open">Open project</button>
           <button id="save">Save project</button>
-          <button id="design-code">Design code</button>
+          <button id="design-code">Design code / MCP</button>
         </div>
       </details>
       <input hidden type="file" id="file" accept=".json" />
@@ -112,6 +112,21 @@
         <button id="open-code" class="primary">Open code</button>
         <form method="dialog"><button>Close</button></form>
       </div>
+      <hr />
+      <h2>MCP editing session</h2>
+      <p>
+        Start with a copy of this project or enter an agent’s session ID. Anyone
+        connected to this server with the ID can edit the copy. Sessions expire
+        after an hour of inactivity or a server restart.
+      </p>
+      <label
+        >Session ID<input id="session-id" autocomplete="off" spellcheck="false"
+      /></label>
+      <div class="row">
+        <button id="session-start">Start session</button>
+        <button id="session-load">Load session</button>
+      </div>
+      <p id="session-message" role="status"></p>
     </dialog>
   </body>
 </html>

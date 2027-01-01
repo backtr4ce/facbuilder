@@ -1,3 +1,4 @@
+import { sessionControls } from "./sessions";
 import { element, saveFile } from "./controls";
 import { materials, quantities, type Catalogue } from "./materials";
 import { Drawing } from "./drawing";
@@ -275,6 +276,7 @@ async function openProject(project: Project, name?: string) {
   await refresh(true);
 }
 
+sessionControls(() => editor.project, openProject);
 const codeDialog = element<HTMLDialogElement>("design-code-dialog");
 const codeText = element<HTMLTextAreaElement>("design-code-text");
 const codeMessage = element("design-code-message");
