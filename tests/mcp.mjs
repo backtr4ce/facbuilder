@@ -35,9 +35,15 @@ const initialized = await request("initialize", {
 assert.equal(initialized.protocolVersion, "2025-06-18");
 const { tools } = await request("tools/list", {});
 assert.deepEqual(tools.map(({ name }) => name).sort(), [
+  "close_session",
   "create_design",
+  "edit_session",
   "export_schematic",
+  "history_session",
   "inspect_design",
+  "open_session",
+  "read_session",
+  "save_session",
 ]);
 await request("tools/list", {}, "https://unrelated.example");
 
@@ -80,6 +86,117 @@ const nbt = gunzipSync(
 );
 assert.equal(nbt[0], 10);
 
+async function success(tool, args) {
+  const result = await call(tool, args);
+  assert.equal(
+    result.isError,
+    false,
+    JSON.stringify(result.content).slice(0, 400),
+  );
+  return result.structuredContent;
+}
+const opened = await success("open_session", { code });
+const session_id = opened.session_id;
+assert.equal(opened.revision, 0);
+assert.deepEqual(opened.summary, summary);
+const read = (view, more = {}) =>
+  success("read_session", { session_id, view, ...more });
+const settings = await read("settings");
+assert.equal(settings.data.profile.name, "Railway");
+const options = await read("materials");
+assert(options.data.roles.brick.includes("minecraft:bricks"));
+const page1 = await read("blocks");
+assert.equal(page1.data.next_offset, 200);
+const { pos, id } = page1.data.items[0];
+assert.equal(
+  (await read("blocks", { min: pos, max: pos })).data.items.length,
+  1,
+);
+assert((await read("slice", { y: pos[1] })).data.rows.length > 0);
+const operations = [
+  { op: "layer", name: "roof", seed: 914 },
+  { op: "fill", min: pos, max: pos, id: "", replace: id },
+];
+const baseEdit = { session_id, revision: 0, operations };
+const preview = await success("edit_session", { ...baseEdit, preview: true });
+assert.equal(preview.revision, 0);
+assert.equal((await read("settings")).data.layers.roof.seed, 12332);
+const rejected = await call("edit_session", {
+  ...baseEdit,
+  operations: [...operations, { op: "configure", clearance: 385 }],
+});
+assert(rejected.isError);
+assert.equal((await read("settings")).data.layers.roof.seed, 12332);
+const concurrent = await Promise.all([
+  call("edit_session", baseEdit),
+  call("edit_session", baseEdit),
+]);
+assert.equal(concurrent.filter((r) => r.isError).length, 1);
+const committed = concurrent.find((r) => !r.isError).structuredContent;
+assert.equal(committed.revision, 1);
+assert.deepEqual(committed.summary, preview.summary);
+assert.equal(
+  (await read("blocks", { min: pos, max: pos })).data.items.length,
+  0,
+);
+const undo = await success("history_session", {
+  session_id,
+  revision: 1,
+  direction: "undo",
+});
+assert.deepEqual(undo.summary, summary);
+const redo = await success("history_session", {
+  session_id,
+  revision: 2,
+  direction: "redo",
+});
+assert.deepEqual(redo.summary, committed.summary);
+const saved = await success("save_session", { session_id, revision: 3 });
+const editedCode = saved.design_code;
+assert.deepEqual(
+  await success("inspect_design", { code: editedCode }),
+  committed.summary,
+);
+const schematic = await success("save_session", {
+  session_id,
+  revision: 3,
+  schematic_name: "Edited",
+});
+assert.equal(gunzipSync(Buffer.from(schematic.nbt_base64, "base64"))[0], 10);
+const second = await success("open_session", {
+  footprint: { rows: Array.from({ length: 10 }, (_, z) => [z, 0, 12]) },
+});
+const resized = await success("edit_session", {
+  session_id: second.session_id,
+  revision: 0,
+  operations: [
+    { op: "rectangle", min: [13, 0], max: [18, 9], zone: 2 },
+    {
+      op: "configure",
+      zones: { 2: { height: 12, roof: "Gable" } },
+      palette: { brick: "minecraft:bricks" },
+    },
+  ],
+});
+assert(resized.summary.zones >= 2);
+assert.equal((await read("settings")).revision, 3);
+await success("close_session", { session_id, revision: 3 });
+assert((await call("read_session", { session_id, view: "settings" })).isError);
+await success("close_session", { session_id: second.session_id, revision: 1 });
+const imported = await success("open_session", {
+  project: { ...project, alternatives: [project.plan], custom: "keep" },
+});
+const roundTrip = await success("read_session", {
+  session_id: imported.session_id,
+  view: "project",
+});
+assert.equal(roundTrip.data.custom, "keep");
+assert.deepEqual(roundTrip.data.alternatives, [project.plan]);
+await success("close_session", {
+  session_id: imported.session_id,
+  revision: 0,
+});
+
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM ?? "/usr/bin/chromium",
   args: ["--enable-unsafe-swiftshader"],
@@ -93,12 +210,12 @@ try {
     .waitFor();
   await page.locator("#project-menu summary").click();
   await page.locator("#design-code").click();
-  await page.locator("#design-code-text").fill(code);
+  await page.locator("#design-code-text").fill(editedCode);
   await page.locator("#open-code").click();
   await page.locator("#design-code-dialog").waitFor({ state: "hidden" });
   assert.equal(
     await page.locator("#summary").innerText(),
-    summary.blocks.toLocaleString() + " blocks",
+    committed.summary.blocks.toLocaleString() + " blocks",
   );
   assert(await page.locator("#export").isEnabled());
 } finally {

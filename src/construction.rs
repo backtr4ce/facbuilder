@@ -10,8 +10,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Deserialize)]
 pub struct Catalogue {
-    roles: BTreeMap<String, Vec<String>>,
-    families: BTreeMap<String, BTreeMap<String, String>>,
+    pub roles: BTreeMap<String, Vec<String>>,
+    pub families: BTreeMap<String, BTreeMap<String, String>>,
     blocks: BTreeMap<String, Item>,
 }
 

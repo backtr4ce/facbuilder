@@ -1,7 +1,9 @@
 //! Local Model Context Protocol tools for editable designs and schematic export.
 
+mod editing;
 use crate::CATALOGUE;
 use base64::{Engine, engine::general_purpose::STANDARD};
+use editing::{Close, Edit, History, Open, Read, Save};
 use facbuilder::{
     Design, export, generate,
     plan::{Layer, Plan, Portal, Profile, Site},
@@ -20,9 +22,10 @@ use rmcp::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Read;
+use std::io::Read as _;
 
 #[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct Footprint {
     /// Usable interior as inclusive grid rows [z, first_x, last_x].
     /// Overlapping rows are allowed. Omit cells for an irregular footprint.
@@ -153,6 +156,11 @@ impl Footprint {
 
 impl Project {
     fn decode(code: &str) -> Result<Self, String> {
+        serde_json::from_value(Self::document(code)?)
+            .map_err(|e| format!("Invalid Foundry project: {e}"))
+    }
+
+    fn document(code: &str) -> Result<Value, String> {
         if code.len() > MAX_TRANSFER_BYTES * 2 {
             return Err("Design code exceeds the MCP transfer budget".into());
         }
@@ -179,9 +187,13 @@ impl Project {
     }
 
     fn encode(&self) -> Result<String, String> {
+        Self::pack(self)
+    }
+
+    fn pack(document: &impl Serialize) -> Result<String, String> {
         use std::io::Write;
 
-        let json = serde_json::to_vec(self).map_err(|error| error.to_string())?;
+        let json = serde_json::to_vec(document).map_err(|error| error.to_string())?;
         if json.len() > MAX_TRANSFER_BYTES {
             return Err("Design code exceeds the MCP transfer budget".into());
         }
@@ -222,6 +234,23 @@ async fn run(work: impl FnOnce() -> Result<Value, String> + Send + 'static) -> C
     }
 }
 
+fn schematic(name: &str, design: &Design) -> Result<Value, String> {
+    let name = name.trim();
+    if name.is_empty()
+        || !name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b' ' | b'-' | b'_'))
+    {
+        return Err("Use letters, digits, spaces, hyphens or underscores in the filename.".into());
+    }
+
+    let encoded = export::encode(&design.blocks).map_err(|error| error.to_string())?;
+    Ok(json!({
+        "filename": format!("{name}.nbt"),
+        "nbt_base64": encoded,
+        "warnings": design.warnings,
+    }))
+}
 #[derive(Clone)]
 struct Foundry {
     tool_router: ToolRouter<Self>,
@@ -233,6 +262,48 @@ impl Foundry {
         Self {
             tool_router: Self::tool_router(),
         }
+    }
+
+    #[tool(
+        description = "Start editing from exactly one source: an existing design code, a footprint with rows [z,first_x,last_x], or editable project JSON. Returns session_id and revision. In-memory sessions expire after 60 idle minutes. Save before stopping Foundry."
+    )]
+    async fn open_session(&self, Parameters(input): Parameters<Open>) -> CallToolResult {
+        run(move || input.execute()).await
+    }
+
+    #[tool(
+        description = "Read the current design. Choose settings, blocks (filter by box/layer/material), slice (ASCII top view at y), cells (resolved zones), materials (valid palette choices), or project (full JSON). Coordinates are [x,y,z], y up."
+    )]
+    async fn read_session(&self, Parameters(input): Parameters<Read>) -> CallToolResult {
+        run(move || input.execute()).await
+    }
+
+    #[tool(
+        description = "Apply ordered operations as one validated edit. Pass the current revision. Use preview=true to check changes without committing. Failed edits leave the session unchanged. Read settings and materials first."
+    )]
+    async fn edit_session(&self, Parameters(input): Parameters<Edit>) -> CallToolResult {
+        run(move || input.execute()).await
+    }
+
+    #[tool(
+        description = "Undo or redo one committed batch. Returns a new revision. A new edit clears redo."
+    )]
+    async fn history_session(&self, Parameters(input): Parameters<History>) -> CallToolResult {
+        run(move || input.execute()).await
+    }
+
+    #[tool(
+        description = "Get the current editable design code, or supply a schematic name for a Base64 .nbt export. The session remains open."
+    )]
+    async fn save_session(&self, Parameters(input): Parameters<Save>) -> CallToolResult {
+        run(move || input.execute()).await
+    }
+
+    #[tool(
+        description = "Discard an in-memory editing session and its history. Save first to keep the project."
+    )]
+    async fn close_session(&self, Parameters(input): Parameters<Close>) -> CallToolResult {
+        run(move || input.execute()).await
     }
 
     #[tool(
@@ -269,26 +340,7 @@ impl Foundry {
         &self,
         Parameters(input): Parameters<SchematicRequest>,
     ) -> CallToolResult {
-        run(move || {
-            let name = input.name.trim();
-            if name.is_empty()
-                || !name
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b' ' | b'-' | b'_'))
-            {
-                return Err(
-                    "Use letters, digits, spaces, hyphens or underscores in the filename.".into(),
-                );
-            }
-            let design = Project::decode(&input.code)?.generate()?;
-            let encoded = export::encode(&design.blocks).map_err(|error| error.to_string())?;
-            Ok(json!({
-                "filename": format!("{name}.nbt"),
-                "nbt_base64": encoded,
-                "warnings": design.warnings,
-            }))
-        })
-        .await
+        run(move || schematic(&input.name, &Project::decode(&input.code)?.generate()?)).await
     }
 }
 
