@@ -36,6 +36,8 @@ filter_commits = true
 commit_preprocessors = [{ pattern = '\\r', replace = "" }]
 
 commit_parsers = [
+  # The previous facade and MCP change shipped without a category prefix.
+  { sha = "54880c20556d469f37fc7bccc9f151892cf1b577", group = "architecture" },
   { message = "^changelog:", skip = true },
   { message = "^ci:", skip = true },
   { message = "^chore:", skip = true },
