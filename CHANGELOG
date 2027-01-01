@@ -59,6 +59,7 @@ Use named ranges, shared world limits and typed design choices. Expose palette s
 * Editor: shares project copies with MCP agents using short session IDs
 * Editor: adds exterior drawing, frame and chimney controls and visible constraint errors
 * Editor: filters building materials from picked blocks and previews color changes on multi-wing factories
+* Editor: fix extractor script
 
 
 === Export
