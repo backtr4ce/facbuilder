@@ -24,6 +24,20 @@ All notable changes to this project are documented here.
 * Architecture: gives facade bays more depth with modeled belt courses and pier bases
 * Architecture: fits compact chimneys when a three-block stack has no clear seat
 * Architecture: keeps roof blocks under chimneys in the roof layer
+* Architecture: loads versioned frontend profiles and validates generation constraints
+* Architecture: coordinates chimney groups, roof ribs, masonry shades and glazing
+* Architecture: sizes frame grids by span and fixes detached chimney placement with separate exterior land
+* Vary window and door details by bay and add named factory inputs and outputs to MCP sessions
+* Architecture: coordinates palette colors, spreads column bases and keeps chimney caps complete
+
+Use named ranges, shared world limits and typed design choices. Expose palette seeds and family permissions to MCP sessions.
+
+
+=== Catalogue
+
+* Catalogue: discovers block geometry, material families and conditional production chains
+* Catalogue: fixes input estimates and checks oxidation and copper roof families
+* Catalogue: expands wall materials and identifies opt-in masonry with unverified supply
 
 
 === Editor
@@ -41,11 +55,16 @@ All notable changes to this project are documented here.
 * Editor: reflects applied block replacements in the selection inspector
 * Editor: groups project commands in a compact header menu
 * Editor: rejects impossible configuration changes while keeping the last valid design
+* Editor: fixes correlated layer seeds and commits alternatives only after successful rendering
+* Editor: shares project copies with MCP agents using short session IDs
+* Editor: adds exterior drawing, frame and chimney controls and visible constraint errors
+* Editor: filters building materials from picked blocks and previews color changes on multi-wing factories
 
 
 === Export
 
 * Export: writes sparse gzip structures with indexed block states and upload checks
+* Export: preserves schematic serialization and compression errors
 
 
 === Materials
@@ -53,6 +72,11 @@ All notable changes to this project are documented here.
 * Materials: adds palette restrictions, item counts and recipe input estimates
 * Materials: verifies state variants, permitted families and multipart connections
 * Materials: uses verified create roofing and limestone moldings with more deco options
+
+
+=== Mcp
+
+* Mcp: adds revisioned design sessions, spatial inspection, batch edits and undo
 
 
 === Res
@@ -63,6 +87,8 @@ All notable changes to this project are documented here.
 * Res: separates jar inspection from catalogue and contact sheet generation
 * Res: replaces pillow with audited headless opencv for texture analysis
 * Res: adds improvement plan
+* Res: plan now documents improvements to catalogue generator
+* Res: documents catalogue assumptions and profile snapshots
 
 
 === Server
