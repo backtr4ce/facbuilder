@@ -28,9 +28,23 @@ pub enum Decision {
     BayRhythm = 17,
     FrameStyle = 18,
     DoorStyle = 19,
+    FloorPattern = 20,
 }
 
 impl Layer {
+    /// Independent named streams keep the same project reproducible across the
+    /// browser, MCP and export. Seed zero retains the original profile defaults.
+    pub(crate) fn derived(mut self, name: &str, root: u32) -> Self {
+        if root != 0 {
+            let stream = name
+                .bytes()
+                .fold(0u128, |key, byte| (key << 8) | u128::from(byte));
+            let mut generator = Pcg64::new(u128::from(root), stream);
+            self.seed = self.seed.wrapping_add(generator.random::<u32>());
+        }
+        self
+    }
+
     pub fn pick<T: Copy, const N: usize>(
         &self,
         decision: Decision,

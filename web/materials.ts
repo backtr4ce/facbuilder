@@ -1,15 +1,9 @@
 import { action, choice, element, row, toggle } from "./controls";
 import type { Block, Plan } from "./model";
 
-interface Production {
-  process: string;
-  batch: number;
-  ingredients: string[];
-}
-
 export interface Catalogue {
   optional?: string[];
-  supply: Record<string, Production>;
+
   roles: Record<string, string[]>;
   families: Record<string, Record<string, string>>;
   blocks: Record<
@@ -28,36 +22,6 @@ function add(items: Quantities, name: string, quantity: number) {
   items.set(name, (items.get(name) ?? 0) + quantity);
 }
 
-function estimate(items: Quantities, catalogue: Catalogue) {
-  const inputs: Quantities = new Map();
-  const unresolved: Quantities = new Map();
-
-  function expand(name: string, count: number, path: string[]) {
-    if (path.includes(name) || name.startsWith("#")) {
-      add(unresolved, name, count);
-      return;
-    }
-    const route = catalogue.supply[name];
-    if (!route) {
-      add(unresolved, name, count);
-      return;
-    }
-    if (route.process === "harvest") {
-      add(inputs, name, count);
-      return;
-    }
-    // Count repeated ingredients before rounding to whole production batches.
-    const batches = Math.ceil(count / route.batch);
-    const required: Quantities = new Map();
-    for (const item of route.ingredients) add(required, item, batches);
-    for (const [source, quantity] of required)
-      expand(source, quantity, [...path, name]);
-  }
-
-  for (const [name, count] of items) expand(name, count, []);
-  return { inputs, unresolved };
-}
-
 function list(name: string, quantities: Quantities) {
   const group = document.createElement("details");
   const heading = document.createElement("summary");
@@ -74,17 +38,12 @@ function list(name: string, quantities: Quantities) {
   return group;
 }
 
-export function quantities(blocks: Block[], catalogue: Catalogue) {
+export function quantities(blocks: Block[]) {
   const items: Quantities = new Map();
   for (const block of blocks) add(items, block.id, 1);
-  const { inputs, unresolved } = estimate(items, catalogue);
   const parts = list("Placed blocks", items);
   parts.open = true;
-  element("requirements").replaceChildren(
-    parts,
-    list("Estimated inputs if recipes are enabled", inputs),
-    list("Unresolved tags or conversions", unresolved),
-  );
+  element("requirements").replaceChildren(parts);
 }
 
 type Configure = (change: (draft: Plan) => void) => void;
@@ -165,15 +124,46 @@ export function materials(
   palette.replaceChildren(
     action("Next color palette", () =>
       update((draft) => {
-        draft.palette_seed = ((draft.palette_seed ?? 0) + 1) >>> 0;
+        draft.palette_seed =
+          ((draft.palette_seed ?? draft.seed ?? 0) + 1) >>> 0;
       }),
     ),
     hint,
   );
-  for (const [role, options] of Object.entries(catalogue.roles)) {
+  const floor = [
+    ...new Set([
+      ...catalogue.roles.base,
+      ...catalogue.roles.wood,
+      ...catalogue.roles.brick,
+    ]),
+  ];
+  const { brick, trim } = catalogue.roles;
+  const labels: Record<string, string> = {
+    brick: "Walls",
+    shadow: "Dark courses",
+    highlight: "Light courses",
+    frames: "Opening trim",
+    caps: "Chimney caps",
+    stairs: "Trim stairs",
+    slabs: "Trim slabs",
+    floor: "Floor surface",
+    joints: "Floor joints",
+  };
+  const roles = {
+    ...catalogue.roles,
+    shadow: brick,
+    highlight: brick,
+    frames: trim,
+    stairs: trim,
+    slabs: trim,
+    caps: trim,
+    floor,
+    joints: floor,
+  };
+  for (const [role, options] of Object.entries(roles)) {
     const available = options.filter((name) => permitted.has(name));
     const control = choice(
-      role === "brick" ? "Walls" : role,
+      labels[role] ?? role,
       ["", ...available],
       plan.palette[role] ?? "",
       (value) => {
@@ -183,10 +173,11 @@ export function materials(
         });
       },
     );
-    const current = resolved?.[role] ?? available[0];
-    control.querySelector("option")!.textContent = plan.palette[role]
-      ? "Auto"
-      : "Auto · " + current?.replaceAll("_", " ");
+    const current = resolved?.[role];
+    control.querySelector("option")!.textContent =
+      plan.palette[role] || !current
+        ? "Auto"
+        : "Auto · " + current?.replaceAll("_", " ");
     palette.append(control);
   }
   const search = element<HTMLInputElement>("family-search");

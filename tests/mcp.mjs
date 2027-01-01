@@ -72,7 +72,7 @@ for (const role of ["roof", "trim", "brick", "glass"]) {
 }
 
 const project = JSON.parse(gunzipSync(Buffer.from(code, "base64")));
-assert.equal(project.plan.layers.shell.seed, 12332);
+assert.equal(project.plan.seed, 12332);
 
 const inspected = await call("inspect_design", { code });
 assert.deepEqual(inspected.structuredContent, summary);
@@ -113,6 +113,13 @@ assert.equal(
   1,
 );
 assert((await read("slice", { y: pos[1] })).data.rows.length > 0);
+const reroll = await success("edit_session", {
+  session_id,
+  revision: 0,
+  preview: true,
+  operations: [{ op: "configure", seed: 12333 }],
+});
+assert.notEqual(reroll.summary.palette.brick, summary.palette.brick);
 const operations = [
   { op: "layer", name: "roof", seed: 914 },
   { op: "fill", min: pos, max: pos, id: "", replace: id },
@@ -120,13 +127,13 @@ const operations = [
 const baseEdit = { session_id, revision: 0, operations };
 const preview = await success("edit_session", { ...baseEdit, preview: true });
 assert.equal(preview.revision, 0);
-assert.equal((await read("settings")).data.layers.roof.seed, 12332);
+assert.equal((await read("settings")).data.seed, 12332);
 const rejected = await call("edit_session", {
   ...baseEdit,
   operations: [...operations, { op: "configure", clearance: 385 }],
 });
 assert(rejected.isError);
-assert.equal((await read("settings")).data.layers.roof.seed, 12332);
+assert.equal((await read("settings")).data.seed, 12332);
 const concurrent = await Promise.all([
   call("edit_session", baseEdit),
   call("edit_session", baseEdit),
@@ -372,8 +379,8 @@ try {
   await page.screenshot({ path: "/tmp/io-building.png" });
   await page.locator("#mode").click();
   await page.getByRole("button", { name: "Connection", exact: true }).click();
-  await page.getByRole("button", { name: /Ore .*input/ }).waitFor();
-  await page.getByRole("button", { name: /Steam .*output/ }).waitFor();
+  await page.getByText(/Ore .*input/).waitFor();
+  await page.getByText(/Steam .*output/).waitFor();
   await page.screenshot({ path: "/tmp/io-plan.png" });
 } finally {
   await browser.close();

@@ -42,6 +42,8 @@ pub struct Design {
     pub blocks: Vec<Block>,
     pub zones: Vec<(i32, i32, usize)>,
     pub ports: Vec<plan::Portal>,
+    pub apertures: Vec<Vec<plan::Site>>,
+    pub walls: Vec<openings::WallRun>,
     pub warnings: Vec<String>,
     pub nbt: Option<String>,
 }
@@ -61,7 +63,8 @@ pub fn generate(plan: &plan::Plan, catalogue: &construction::Catalogue) -> Resul
     construction.interior();
     construction.frames()?;
     construction.roofs()?;
-    let ports = construction.openings()?;
+    let (ports, apertures) = construction.openings()?.into_iter().unzip();
+    let walls = openings::walls(&layout);
     construction.stacks()?;
     construction.restore_locked_layers()?;
     let skipped_edits = plan
@@ -91,6 +94,8 @@ pub fn generate(plan: &plan::Plan, catalogue: &construction::Catalogue) -> Resul
         blocks,
         zones,
         ports,
+        apertures,
+        walls,
         warnings,
         nbt: None,
     })

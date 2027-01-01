@@ -106,7 +106,8 @@ impl Footprint {
         let layer = |enabled, amount| Layer {
             enabled,
             amount,
-            seed,
+            seed: 0,
+            frozen_seed: None,
             count: None,
             beside: false,
         };
@@ -122,6 +123,7 @@ impl Footprint {
         ]);
 
         Ok(Plan {
+            seed: Some(seed),
             framing: Default::default(),
             stacks: facbuilder::plan::Stacks {
                 yard_depth: 7,
@@ -136,7 +138,7 @@ impl Footprint {
             expand: false,
             layers,
             windows: 3,
-            columns: false,
+            columns: true,
             ports: self
                 .entrance
                 .unwrap_or(true)
@@ -153,7 +155,7 @@ impl Footprint {
                 .collect(),
             zones: BTreeMap::new(),
             complexity: 2,
-            palette_seed: Some(0),
+            palette_seed: None,
             palette: BTreeMap::new(),
             edits: Vec::new(),
             permitted: None,
@@ -229,6 +231,7 @@ fn summarize(design: &Design) -> Value {
         "blocks": design.blocks.len(),
         "zones": zones.len(),
         "materials": materials,
+        "palette": design.palette,
         "connections": design.ports,
         "warnings": design.warnings,
     })

@@ -195,13 +195,19 @@ required role stops the build. Surface colors approximate model faces by
 area, orientation, variant weight and opacity. Custom renderers, biome tint
 and occlusion can change the appearance in game.
 
-The input counts assume enabled recipes, access to the harvested resources
-in `production.py`, and suitable equipment. They omit fuel, machine time,
-tools, and byproduct credits. Copper weathering assumes unwaxed copper
-and time to oxidize. Quantities use complete batches for each requested
-material. Different materials can leave reusable offcuts. Bulk and detail
-tiers are selection heuristics. Conditional recipes, unsupported processes
-and probabilistic drops cannot establish a supply route on their own.
+## Placing entrances
+
+In **Draw plan → Connection**, choose the opening type. Each green cell
+is a possible center. Hover to preview the entire width. One click places
+one complete opening, including all seven blocks of a standard rail entrance.
+Leave a wall block between openings. Right-click any part of a colored
+opening to remove it, or select **Remove on map** and click. Erasing its wall
+also removes the opening. Undo restores both together.
+
+Use Pedestrian on courtyard walls or on one wall shared by two interiors.
+Touching zones have continuous floor space at walking height and need no
+door between them. Openings that conflict with reserved space or locked
+blocks reject the edit. The previous design remains available.
 
 ## Wall colors and material availability
 
@@ -211,23 +217,30 @@ in the inspector to re-enable related families. The last available option
 for a required role stays enabled. Locked blocks and manual edits stay
 intact. Resolve any conflicts they cause before retrying the change.
 
-To remove all sandstone variants, open **Materials & costs → Permitted
+To remove all sandstone variants, open **Materials & placed blocks → Permitted
 families**, search for `sandstone` and choose **Disable matches**. The
 restriction also covers window frames, slabs, stairs and masonry shading.
 Search by mod namespace to review materials from one mod. A dagger marks
 opaque wall materials with unverified supply. They start disabled. Enable
 them explicitly if the installed pack makes them available.
 
-**Next color palette** cycles automatic walls, trim, roof and wood while
-keeping the layout. Pick a specific family in a role dropdown to keep it
-fixed, or select **Auto** to vary it again. New alternatives also rotate
-colors when masonry is unlocked. Saved projects without a palette seed
-keep their original selection rule until a new palette is requested.
+Set **Global seed** and press Enter or **Apply seed**. **Random** chooses
+a new value and **Next** advances by one at the end of the alternatives.
+The same footprint, settings, catalogue and seed reproduce the building.
+The seed drives automatic materials, floor pattern, roof, masonry, openings,
+trusses and chimney placement. It preserves the drawn floor plan. Older
+projects retain their local variations until you apply a global seed.
 
-MCP agents can inspect `read_session` with `view: "materials"` and use
-`configure` with `palette_seed`, `palette` or `permitted`. The last field
-replaces the complete list of enabled families. When starting from the
-default set, subtract `optional` from the catalogue family keys first.
+Use **Next color palette** to change materials independently. Applying a
+global seed clears that override. Manually selected families and locked
+blocks stay fixed. Choose Auto to unpin a family. Dark and light courses,
+opening trim, stairs, slabs, caps, floor surface and joints have their own
+selectors. **Placed blocks** counts actual blocks in the generated design.
+
+In MCP use `configure` with `seed` to reproduce the global control.
+`read_session` with `view: "materials"` lists role choices.
+`palette_seed` overrides only colors. `permitted` replaces the enabled
+families. To start with the default set, subtract `optional` from family keys.
 
 ## Profile snapshots and alternatives
 
@@ -241,7 +254,7 @@ New projects include the profile snapshot in each plan. Older profile names
 resolve against the bundled definitions when opened. MCP `create_design`
 accepts a name or snapshot in `profile`. Explicit plan settings override
 defaults. Existing alternatives retain their seeds. At the end of the list,
-Next advances each unlocked layer, including disabled layers, and commits
+Next advances the global seed and commits
 the alternative after successful rendering.
 
 Run `python -m unittest discover tests` and `node tests/alternatives.mjs` for
@@ -258,19 +271,20 @@ between the two horizontal members. Zero uses automatic sizing. A single
 beam needs zero depth.
 
 Max span measures the distance between bearings, including the wall cells
-on either side of each continuous cross section. Set it to zero for an
-unrestricted span. For a span limit of five and a bearing distance of
+on either side of each continuous cross section. Zero automatically places at least one bearing per
+frame when columns are allowed. The target span is two profile bays,
+tightening to one bay for eaves at least four bays high. Disable interior
+columns to leave the floor clear. For a span limit of five and a bearing distance of
 twelve, enable **Allow columns inside** to get two intermediate columns
 and three four-block spans. A disallowed column or insufficient space
 above the clearance can prevent generation. The editor keeps the last
 accepted settings and shows the conflict.
 
-**Spread footings** enables interior columns and sets a span from the
-profile bay width if needed. Each intermediate column gets a 3 × 3 base
+**Spread footings** enables interior columns. Each intermediate column gets a 3 × 3 base
 with sloped edges and slab corners at floor level. The planner checks
 that the entire base fits within its zone. Short spans with no columns
 need no footings. Set `framing.spread_footings` in MCP with columns
-enabled and a positive maximum span.
+enabled.
 
 The planner covers continuous rows with frame lines using the earliest
 ending interval first. It splits cross sections at gaps and distributes

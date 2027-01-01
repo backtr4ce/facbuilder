@@ -7,7 +7,7 @@ const bundle = await build({
   write: false,
   format: "esm",
 });
-const { Editor, nextSeed } = await import(
+const { Editor, applySeed } = await import(
   "data:text/javascript;base64," +
     Buffer.from(bundle.outputFiles[0].contents).toString("base64")
 );
@@ -20,8 +20,8 @@ assert.deepEqual(editor.plan, initial);
 editor.project = next;
 assert.deepEqual(editor.plan.locked_blocks, initial.locked_blocks);
 assert.equal(editor.plan.layers.shell.seed, 0);
-const seeds = Object.values(editor.plan.layers).map((layer) => layer.seed);
-assert.equal(new Set(seeds).size, seeds.length);
+assert.equal(editor.plan.seed, 1);
+assert.equal(editor.plan.layers.shell.frozen_seed, 0);
 const expected = structuredClone(editor.plan);
 editor.project = editor.alternative(-1);
 assert.deepEqual(editor.plan, initial);
@@ -34,10 +34,10 @@ for (const instance of [copy, editor]) {
   instance.project = instance.alternative(1);
 }
 assert.deepEqual(copy.project, editor.project);
-let seed = 0xffffffff;
-const seen = new Set();
-for (let i = 0; i < 100000; i++) {
-  seed = nextSeed("roof", seed);
-  seen.add(seed);
-}
-assert.equal(seen.size, 100000);
+editor.plan.palette_seed = 4;
+editor.plan.layers.openings.seed = 8;
+applySeed(editor.plan, 0xffffffff);
+assert.equal(editor.plan.palette_seed, undefined);
+assert.equal(editor.plan.layers.openings.seed, 0);
+assert.equal(editor.plan.layers.shell.frozen_seed, 0);
+assert.equal(editor.alternative(1).plan.seed, 0);

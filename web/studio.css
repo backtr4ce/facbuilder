@@ -379,3 +379,14 @@ input[type="range"] {
 #inspector .toggle {
   overflow-wrap: anywhere;
 }
+
+.seed-controls > label {
+  flex: 1 1 0;
+}
+.seed-controls > button {
+  flex: 0 0 auto;
+  padding-inline: 7px;
+}
+.seed-controls input {
+  width: 100%;
+}

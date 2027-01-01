@@ -18,12 +18,34 @@ pub struct Catalogue {
 }
 
 const MIN_TRIM_CONTRAST: f32 = 0.16;
-const MAX_ROOF_LIGHTNESS: f32 = 0.54;
+const MAX_DARK_MATERIAL_LIGHTNESS: f32 = 0.54;
 const SHADE_LIGHTNESS: std::ops::RangeInclusive<f32> = 0.015..=0.14;
 const SHADE_TARGET: f32 = 0.07;
 const MAX_CHROMA_SHIFT: f32 = 0.055;
 
 impl Catalogue {
+    pub fn choices(&self) -> BTreeMap<String, Vec<String>> {
+        let mut roles = self.roles.clone();
+        let floor: BTreeSet<_> = ["base", "wood", "brick"]
+            .into_iter()
+            .flat_map(|key| self.roles[key].iter().cloned())
+            .collect();
+        for role in ["floor", "joints"] {
+            roles.insert(role.into(), floor.iter().cloned().collect());
+        }
+        for (role, key) in [
+            ("shadow", "brick"),
+            ("highlight", "brick"),
+            ("frames", "trim"),
+            ("slabs", "trim"),
+            ("stairs", "trim"),
+            ("caps", "trim"),
+        ] {
+            roles.insert(role.into(), self.roles[key].clone());
+        }
+        roles
+    }
+
     fn enabled(&self, plan: &Plan, name: &str) -> bool {
         plan.permitted.as_ref().map_or_else(
             || !self.optional.contains(name),
@@ -54,7 +76,7 @@ impl Catalogue {
                     return Err(format!("{id} is not a permitted material for {role}"));
                 }
                 id
-            } else if let Some(seed) = plan.palette_seed {
+            } else if let Some(seed) = plan.palette_seed.or(plan.seed) {
                 let mut pool = options.clone();
                 match role {
                     "brick" => {
@@ -72,18 +94,79 @@ impl Catalogue {
                             (self.blocks[*id].oklab[0] - light).abs() >= MIN_TRIM_CONTRAST
                         });
                     }
-                    "roof" => pool.retain(|id| self.blocks[*id].oklab[0] <= MAX_ROOF_LIGHTNESS),
+                    "roof" => {
+                        pool.retain(|id| self.blocks[*id].oklab[0] <= MAX_DARK_MATERIAL_LIGHTNESS)
+                    }
+                    "base" | "iron" if plan.seed.is_some() => {
+                        pool.retain(|id| {
+                            self.blocks[*id].oklab[0] <= MAX_DARK_MATERIAL_LIGHTNESS
+                                && !id.contains("cracked")
+                        });
+                    }
                     "wood" => (),
                     _ => pool.truncate(1),
                 }
                 if pool.is_empty() {
                     pool = options;
                 }
-                pool[seed as usize % pool.len()]
+                if plan.seed.is_some() && role == "brick" {
+                    // Start with the profile default, then alternate darker and
+                    // lighter masonry rather than stepping through near-duplicates.
+                    let mut index = seed as usize % pool.len();
+                    if index > 0 {
+                        pool[1..].sort_by(|a, b| {
+                            self.blocks[*a].oklab[0].total_cmp(&self.blocks[*b].oklab[0])
+                        });
+                        index = if index.is_multiple_of(2) {
+                            pool.len() - index / 2
+                        } else {
+                            index.div_ceil(2)
+                        };
+                    }
+                    pool[index]
+                } else {
+                    pool[seed as usize % pool.len()]
+                }
             } else {
                 first
             };
             palette.insert(role.to_owned(), &self.families[selected]);
+        }
+        let choices = self.choices();
+        for (role, id) in &plan.palette {
+            if !choices.get(role).is_some_and(|ids| ids.contains(id)) || !self.enabled(plan, id) {
+                return Err(format!("Invalid material {id} for {role}"));
+            }
+            palette.insert(role.clone(), &self.families[id]);
+        }
+        for (role, default) in [("floor", "wood"), ("joints", "base")] {
+            if palette.contains_key(role) {
+                continue;
+            }
+            let selected = if let Some(seed) = plan.palette_seed.or(plan.seed) {
+                let pool: Vec<_> = choices[role]
+                    .iter()
+                    .filter(|id| {
+                        self.enabled(plan, id)
+                            && !id.contains("cracked")
+                            && !id.contains("chiseled")
+                            && (role != "joints" || **id != palette["floor"]["full"])
+                    })
+                    .collect();
+                if pool.is_empty() {
+                    palette[default]
+                } else {
+                    let index = if role == "floor" {
+                        seed as usize
+                    } else {
+                        (seed as usize).wrapping_add(pool.len() / 2)
+                    };
+                    &self.families[pool[index % pool.len()]]
+                }
+            } else {
+                palette[default]
+            };
+            palette.insert(role.into(), selected);
         }
         Ok(palette)
     }
@@ -279,6 +362,13 @@ impl<'a> Construction<'a> {
             return;
         }
         let pos = [site.0, height, site.1];
+        let role = match (layer, role, shape) {
+            ("details", "trim", Shape::Slab { .. }) if self.palette.contains_key("caps") => "caps",
+            ("openings", "trim", _) if self.palette.contains_key("frames") => "frames",
+            (_, "trim", Shape::Slab { .. }) if self.palette.contains_key("slabs") => "slabs",
+            (_, "trim", Shape::Stair { .. }) if self.palette.contains_key("stairs") => "stairs",
+            _ => role,
+        };
         let block = Block {
             pos,
             id: self.palette[role][shape.variant()].clone(),
@@ -293,6 +383,12 @@ impl<'a> Construction<'a> {
         let primary = &self.palette["brick"]["full"];
         let [light, a, b] = self.catalogue.blocks[primary].oklab;
         [false, true].map(|lighter| {
+            if let Some(family) = self
+                .palette
+                .get(if lighter { "highlight" } else { "shadow" })
+            {
+                return family["full"].clone();
+            }
             self.catalogue.roles["brick"]
                 .iter()
                 .filter(|name| self.permitted.contains(name.as_str()))
