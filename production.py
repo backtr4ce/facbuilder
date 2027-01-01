@@ -130,8 +130,13 @@ def parse(recipe, tags):
         ):
             continue
         name = output.get("id", output.get("item"))
+        if "id" not in output and isinstance(name, dict):
+            # Create's legacy format wraps a single-item stack; count stays outside.
+            if "components" in name:
+                continue
+            name = name.get("id")
         count = output.get("count", recipe.get("count", 1))
-        if name and isinstance(count, int) and count > 0:
+        if isinstance(name, str) and name and isinstance(count, int) and count > 0:
             yield Process(name, count, inputs, kind)
 
 

@@ -86,6 +86,25 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual(supply["c"].tier, "expensive")
         self.assertEqual(supply["e"].units, 1.5)
 
+    def test_create_legacy_processing_outputs(self):
+        recipes = {
+            name: {
+                "type": "create:compacting",
+                "ingredients": [{"item": "minecraft:stone"}],
+                "results": [result],
+            }
+            for name, result in {
+                "valid": {"item": {"id": "test:compact"}, "count": 2},
+                "chance": {"item": {"id": "test:bonus"}, "chance": 0.5},
+                "components": {"item": {"id": "test:custom", "components": {}}},
+                "malformed": {"id": {"id": "test:invalid"}},
+            }.items()
+        }
+        supply, routes, unknown = analyze(recipes, {})
+        self.assertEqual(set(routes), {"test:compact"})
+        self.assertEqual(supply["test:compact"].units, 0.5)
+        self.assertEqual(unknown, ["chance", "components", "malformed"])
+
     def test_state_and_family(self):
         self.assertEqual(
             geometry(
