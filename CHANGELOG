@@ -31,6 +31,7 @@ All notable changes to this project are documented here.
 * Architecture: coordinates palette colors, spreads column bases and keeps chimney caps complete
 
 Use named ranges, shared world limits and typed design choices. Expose palette seeds and family permissions to MCP sessions.
+* Architecture: derives layers and floors from a global seed, sizes floor columns and validates shared-wall openings
 
 
 === Catalogue
@@ -59,6 +60,8 @@ Use named ranges, shared world limits and typed design choices. Expose palette s
 * Editor: shares project copies with MCP agents using short session IDs
 * Editor: adds exterior drawing, frame and chimney controls and visible constraint errors
 * Editor: filters building materials from picked blocks and previews color changes on multi-wing factories
+* Editor: fix extractor script
+* Editor: previews full entrances, removes them on the map and exposes global seed and detailed material controls
 
 
 === Export
