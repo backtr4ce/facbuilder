@@ -95,3 +95,45 @@ file workflow.
 
 With Foundry running, run `node tests/mcp.mjs` to exercise the MCP endpoint
 and reopen a tool-generated design in the browser.
+
+## Catalogue and production estimates
+
+Set `VANILLA` to a local Java 1.21.1 client JAR. A vanilla-only build works
+with an empty mods directory. Regenerate the catalogue and rebuild the web
+bundle together after changing versions. Keep the extracted assets local.
+
+Inspect `public/samples.png` or a category sheet such as `public/roof.png`.
+The catalogue records unsupported states and missing models under
+`unsupported`, and unhandled recipes under `unresolved_recipes`. Only full
+cubes, dry slabs and straight stairs with supported states, and iron bars
+with neighbor resolution are eligible for automatic placement. A missing
+required role stops the build. Surface colors approximate model faces by
+area, orientation, variant weight and opacity. Custom renderers, biome tint
+and occlusion can change the appearance in game.
+
+The input counts assume enabled recipes, access to the harvested resources
+in `production.py`, and suitable equipment. They omit fuel, machine time,
+tools, and byproduct credits. Copper weathering assumes unwaxed copper
+and time to oxidize. Quantities use complete batches for each requested
+material. Different materials can leave reusable offcuts. Bulk and detail
+tiers are selection heuristics. Conditional recipes, unsupported processes
+and probabilistic drops cannot establish a supply route on their own.
+
+## Profile snapshots and alternatives
+
+Edit `web/profiles.json` to add a profile. Match the key to its name. Schema
+version 1 uses four preferred roof forms, wall and window proportions, pier
+and cornice roles, timber and gallery flags, a default stack count and an
+editable entrance. Cornices require a family with stairs and slabs. Rebuild
+both frontend and server so the legacy name lookup uses the same definitions.
+
+New projects include the profile snapshot in each plan. Older profile names
+resolve against the bundled definitions when opened. MCP `create_design`
+accepts a name or snapshot in `profile`. Explicit plan settings override
+defaults. Existing alternatives retain their seeds. At the end of the list,
+Next advances each unlocked layer, including disabled layers, and commits
+the alternative after successful rendering.
+
+Run `python -m unittest discover tests` and `node tests/alternatives.mjs` for
+the standalone catalogue and navigation checks. Generate local assets before
+`cargo test --locked` and the browser tests.
