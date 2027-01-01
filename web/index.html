@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Foundry · Factory designer</title>
     <link rel="icon" href="data:," />
-    <link rel="stylesheet" href="/studio.css" />
-    <script type="module" src="/studio.js"></script>
+    <link rel="stylesheet" href="/studio.css?v=__BUILD__" />
+    <script type="module" src="/studio.js?v=__BUILD__"></script>
   </head>
   <body>
     <header class="flex flex-wrap items-center gap-3">
@@ -15,6 +15,7 @@
         <path stroke="#233331" stroke-width="4" d="M7 21v6m8-6v6m8-6v6" />
       </svg>
       <h1>Foundry</h1>
+      <small data-editor-build="__BUILD__">Build __BUILD__</small>
       <span class="grow"></span>
       <button id="undo">Undo</button>
       <button id="redo">Redo</button>
