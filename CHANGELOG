@@ -60,6 +60,7 @@ Use named ranges, shared world limits and typed design choices. Expose palette s
 * Editor: adds exterior drawing, frame and chimney controls and visible constraint errors
 * Editor: filters building materials from picked blocks and previews color changes on multi-wing factories
 * Editor: fix extractor script
+* Editor: serve the rebuilt frontend under Cargo and show matching build IDs in the terminal and browser
 
 
 === Export
