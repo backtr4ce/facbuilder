@@ -243,6 +243,7 @@ fn exterior_walls(
 ) -> (ZoneMap, usize) {
     let mut skin = BTreeMap::new();
     let mut open_wall = BTreeSet::new();
+    let mut direct = BTreeSet::new();
     for (&p, &id) in inside {
         for x in -1..=1 {
             for z in -1..=1 {
@@ -254,6 +255,14 @@ fn exterior_walls(
                     if x == 0 || z == 0 {
                         open_wall.insert(q);
                     }
+                    continue;
+                }
+                // A diagonal corner must never steal the last cell of an adjoining facade.
+                if x == 0 || z == 0 {
+                    if direct.insert(q) {
+                        skin.insert(q, id);
+                    }
+                } else if direct.contains(&q) {
                     continue;
                 }
                 let old = skin.entry(q).or_insert(id);

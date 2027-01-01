@@ -20,6 +20,49 @@ impl Entrance<'_> {
     }
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct WallRun {
+    pub cells: Vec<Site>,
+    pub outward: Site,
+    pub eave: i32,
+    pub access: Vec<Access>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, PartialEq)]
+pub enum Access {
+    Clear,
+    Shared,
+    Blocked,
+}
+
+fn access(layout: &Layout, site: Site, outward: Site) -> Access {
+    let outside = step(site, outward, 1);
+    if layout.inside.contains_key(&outside) {
+        Access::Shared
+    } else if layout.skin.contains_key(&outside) {
+        Access::Blocked
+    } else {
+        Access::Clear
+    }
+}
+
+pub fn walls(layout: &Layout) -> Vec<WallRun> {
+    layout
+        .fronts
+        .iter()
+        .map(|front| WallRun {
+            cells: front.wall.clone(),
+            outward: front.outward,
+            eave: layout.masses[&front.zone].eave,
+            access: front
+                .wall
+                .iter()
+                .map(|&p| access(layout, p, front.outward))
+                .collect(),
+        })
+        .collect()
+}
+
 fn locate<'a>(
     layout: &'a Layout,
     request: &Portal,
@@ -58,10 +101,12 @@ fn locate<'a>(
             }
             let wall = &front.wall[start..start + width];
             if wall.iter().any(|site| {
-                let outside = step(*site, front.outward, 1);
                 reserved.contains(site)
-                    || layout.inside.contains_key(&outside)
-                    || layout.skin.contains_key(&outside)
+                    || match access(layout, *site, front.outward) {
+                        Access::Clear => false,
+                        Access::Shared => request.kind != "Pedestrian" || request.at.is_none(),
+                        Access::Blocked => true,
+                    }
             }) {
                 continue;
             }
@@ -176,7 +221,7 @@ fn doorway(plan: &crate::plan::Plan, entrance: &Entrance<'_>) -> Door {
 }
 
 impl Construction<'_> {
-    pub fn openings(&mut self) -> Result<Vec<Portal>, String> {
+    pub fn openings(&mut self) -> Result<Vec<(Portal, Vec<Site>)>, String> {
         let settings = self.plan.layer("openings");
         if !settings.enabled {
             return Ok(Vec::new());
@@ -184,8 +229,8 @@ impl Construction<'_> {
 
         let mut reserved = BTreeSet::new();
         let mut entrances = Vec::new();
-        let mut requests: Vec<_> = self.plan.ports.iter().collect();
-        requests.sort_by_key(|request| {
+        let mut requests: Vec<_> = self.plan.ports.iter().enumerate().collect();
+        requests.sort_by_key(|(_, request)| {
             (
                 request.at.is_none(),
                 // Keep an existing pinned doorway when a new I/O request conflicts.
@@ -195,7 +240,7 @@ impl Construction<'_> {
             )
         });
 
-        for request in requests {
+        for (index, request) in requests {
             let entrance = match locate(self.layout, request, &reserved) {
                 Ok(entrance) => entrance,
                 Err(message) => {
@@ -205,14 +250,16 @@ impl Construction<'_> {
                             io.name
                         ));
                     }
-                    self.warnings.push(message);
-                    continue;
+                    return Err(format!(
+                        "Opening {}: {message} Leave one free wall block between openings.",
+                        index + 1
+                    ));
                 }
             };
             let span = entrance.span();
             let end = (span.end + 1).min(entrance.front.wall.len());
             reserved.extend(&entrance.front.wall[span.start.saturating_sub(1)..end]);
-            entrances.push(entrance);
+            entrances.push((index, entrance));
         }
 
         for front in &self.layout.fronts {
@@ -253,9 +300,11 @@ impl Construction<'_> {
         }
 
         let mut proposals = Vec::new();
-        for entrance in entrances {
+        entrances.sort_by_key(|(index, _)| *index);
+        for (_, entrance) in entrances {
             self.entrance(&entrance);
-            proposals.push(entrance.request);
+            let cells = entrance.front.wall[entrance.span()].to_vec();
+            proposals.push((entrance.request, cells));
         }
         Ok(proposals)
     }
@@ -370,15 +419,23 @@ impl Construction<'_> {
             let site = front.wall[index];
             let outside = step(site, front.outward, 1);
             for level in request.sill..head {
-                self.remove(outside, level);
+                if !self.layout.inside.contains_key(&outside) {
+                    self.remove(outside, level);
+                }
                 if request.sealed {
                     let panel = if level == head - 1 { "glass" } else { "wood" };
                     self.place("openings", site, level, panel, Shape::Full);
                 } else {
-                    if let Some(io) = &request.io {
+                    if request.io.is_some() || request.at.is_some() {
                         let inside = step(site, front.outward, -1);
                         for (x, z) in [inside, site, outside] {
-                            self.io_passages.insert([x, level, z], io.name.clone());
+                            self.io_passages.insert(
+                                [x, level, z],
+                                request
+                                    .io
+                                    .as_ref()
+                                    .map_or_else(|| request.kind.clone(), |io| io.name.clone()),
+                            );
                         }
                     }
                     for (x, z) in [site, outside] {
@@ -409,7 +466,9 @@ impl Construction<'_> {
                         if bar { "iron" } else { "glass" },
                         Shape::Full,
                     );
-                    self.remove(outside, level);
+                    if !self.layout.inside.contains_key(&outside) {
+                        self.remove(outside, level);
+                    }
                 }
                 if self.exterior(outside) {
                     let cap = if middle && matches!(style, Door::Stepped) {

@@ -96,14 +96,17 @@ impl Profile {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Copy, Serialize, Deserialize)]
 pub struct Layer {
     pub enabled: bool,
     #[serde(default)]
     pub count: Option<usize>,
     #[serde(default)]
     pub beside: bool,
+    /// Local variation, or the original seed in projects predating global seeds.
     pub seed: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frozen_seed: Option<u32>,
     pub amount: i32,
 }
 
@@ -151,7 +154,7 @@ pub struct Framing {
     pub material: FrameMaterial,
     /// Zero uses the profile bay width.
     pub spacing: i32,
-    /// Maximum bearing distance. Zero leaves the span unrestricted.
+    /// Maximum bearing distance. Zero selects automatic column spacing.
     pub span: i32,
     /// Vertical distance between chords. Zero fits the available roof space.
     pub depth: i32,
@@ -214,6 +217,8 @@ pub struct Stacks {
 
 #[derive(Serialize, Deserialize)]
 pub struct Plan {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<u32>,
     #[serde(default)]
     pub framing: Framing,
     #[serde(default)]
@@ -285,10 +290,10 @@ impl Plan {
         }
         if self.layers.get("supports").is_some_and(|s| s.enabled)
             && self.framing.spread_footings
-            && (!self.columns || self.framing.span == 0)
+            && !self.columns
         {
             return Err(ConstraintError::Settings(
-                "Spread footings need interior columns and a maximum span above zero.",
+                "Spread footings need interior columns.",
             ));
         }
         if self.layers.get("supports").is_some_and(|s| s.enabled)
@@ -362,8 +367,9 @@ impl Plan {
         Ok(())
     }
 
-    pub fn layer(&self, name: &str) -> &Layer {
-        &self.layers[name]
+    pub fn layer(&self, name: &str) -> Layer {
+        let layer = self.layers[name];
+        layer.derived(name, layer.frozen_seed.or(self.seed).unwrap_or_default())
     }
 
     pub fn validate(&self) -> Result<(), String> {

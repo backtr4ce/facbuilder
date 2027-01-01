@@ -224,7 +224,7 @@ impl Read {
             }
             View::Materials => {
                 let catalogue = CATALOGUE.get().ok_or("Missing catalogue")?;
-                json!({"optional":catalogue.optional,"roles":catalogue.roles,"families":catalogue.families,"profiles":serde_json::from_str::<Value>(include_str!("../../web/profiles.json")).map_err(|e|e.to_string())?["profiles"].as_object().unwrap().keys().collect::<Vec<_>>()})
+                json!({"optional":catalogue.optional,"roles":catalogue.choices(),"families":catalogue.families,"profiles":serde_json::from_str::<Value>(include_str!("../../web/profiles.json")).map_err(|e|e.to_string())?["profiles"].as_object().unwrap().keys().collect::<Vec<_>>()})
             }
             View::Cells => page(
                 generate(&document)?.zones.into_iter().filter(|&(x, z, _)| {
@@ -364,6 +364,8 @@ enum Operation {
         stacks: Option<Value>,
         /// Detached chimney land as [x,z] cells. Empty restores automatic exterior.
         yard: Option<Vec<[i32; 2]>>,
+        /// Global design seed. Resets local variations and the palette seed, preserving locked layers and pinned materials.
+        seed: Option<u32>,
         /// Rotate automatic wall, trim, wood and roof colors. Explicit palette roles stay fixed.
         palette_seed: Option<u32>,
         /// Allowed family IDs. Include at least one option per role. Optional walls require opt-in.
@@ -469,6 +471,7 @@ fn apply(document: &mut Value, operations: Vec<Operation>) -> Result<()> {
                 framing,
                 stacks,
                 yard,
+                seed,
                 palette_seed,
                 permitted,
                 palette,
@@ -489,6 +492,17 @@ fn apply(document: &mut Value, operations: Vec<Operation>) -> Result<()> {
                         plan[key] = settings;
                     }
                 }
+                if let Some(root) = seed {
+                    plan["seed"] = json!(root);
+                    plan["palette_seed"] = Value::Null;
+                    for key in LAYERS {
+                        if plan["layers"][key]["locked"] != true
+                            && plan["locked_blocks"].get(key).is_none()
+                        {
+                            plan["layers"][key]["seed"] = json!(0);
+                        }
+                    }
+                }
                 if let Some(cells) = yard {
                     plan["yard"] = json!(cells);
                 }
@@ -502,7 +516,7 @@ fn apply(document: &mut Value, operations: Vec<Operation>) -> Result<()> {
                         if !CATALOGUE
                             .get()
                             .ok_or("Missing catalogue")?
-                            .roles
+                            .choices()
                             .contains_key(&key)
                         {
                             return Err(format!("Unknown role {key}"));

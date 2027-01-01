@@ -14,7 +14,27 @@ fn footing(center: Site) -> impl Iterator<Item = Site> {
         .flat_map(move |x| (-FOOTING_RADIUS..=FOOTING_RADIUS).map(move |z| step(center, (x, z), 1)))
 }
 
+/// A normal hall spans two profile bays. Tall walls tighten the grid to
+/// one bay. Auto always lands a frame on at least one interior bearing.
+fn bearing_spans(plan: &crate::plan::Plan, width: usize, eave: i32) -> usize {
+    if !plan.columns {
+        return 1;
+    }
+    if plan.framing.span > 0 {
+        return width.div_ceil(plan.framing.span as usize);
+    }
+    let bay = plan.profile.spec.bay_width as usize;
+    const TALL_HALL_BAYS: usize = 4;
+    let limit = if eave as usize >= TALL_HALL_BAYS * bay {
+        bay
+    } else {
+        2 * bay
+    };
+    width.div_ceil(limit).max(2)
+}
+
 struct Run {
+    spans: usize,
     sites: Vec<Site>,
     headroom: i32,
     roof_clearance: Vec<i32>,
@@ -124,14 +144,15 @@ impl Construction<'_> {
                     widest = widest.max(width);
                     valid &= headroom >= required
                         && (self.plan.columns || config.span == 0 || width <= config.span);
+                    let spans = bearing_spans(self.plan, width as usize, mass.eave);
                     if config.spread_footings {
-                        let spans = (width as usize).div_ceil(config.span as usize);
                         valid &= (1..spans).all(|bearing| {
                             let center = sites[bearing * width as usize / spans - 1];
                             footing(center).all(|p| self.layout.inside.get(&p) == Some(&zone))
                         });
                     }
                     runs.push(Run {
+                        spans,
                         sites,
                         headroom,
                         roof_clearance,
@@ -175,11 +196,7 @@ impl Construction<'_> {
         };
         let width = run.sites.len() + 1;
         // Equalize spans with the minimum number of interior bearings.
-        let spans = if self.plan.columns && cfg.span > 0 {
-            width.div_ceil(cfg.span as usize)
-        } else {
-            1
-        };
+        let spans = run.spans;
         let style = match cfg.style {
             Truss::Auto
                 if cfg.depth == 0

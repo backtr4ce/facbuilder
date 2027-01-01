@@ -29,8 +29,22 @@ impl Construction<'_> {
             if floor.enabled {
                 let spacing = floor.amount.max(2);
                 let offset = floor.sample(Decision::FloorJoint, *zone, 0..=spacing - 1);
-                let joint = (along + offset).rem_euclid(spacing) == 0;
-                let role = if joint { "base" } else { "wood" };
+                let seam = |n: i32| (n + offset).rem_euclid(spacing) == 0;
+                let joint = if self.plan.seed.is_some() {
+                    floor.pick(
+                        Decision::FloorPattern,
+                        *zone,
+                        [
+                            seam(along),
+                            seam(across),
+                            seam(along) || seam(across),
+                            seam(along + across),
+                        ],
+                    )
+                } else {
+                    seam(along)
+                };
+                let role = if joint { "joints" } else { "floor" };
                 self.place("floor", site, -1, role, Shape::Full);
             }
 
