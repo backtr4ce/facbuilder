@@ -82,7 +82,13 @@ function changedLayers(previous: Design, current: Design): string[] {
   return [...changed];
 }
 
-async function refresh(fit = false, proposed?: Plan) {
+async function refresh(fit = false, proposed?: Plan, navigation?: Project) {
+  function commit() {
+    if (navigation) {
+      editor.project = navigation;
+      selection.reset();
+    } else if (proposed) editor.acceptConfiguration(proposed);
+  }
   active?.abort();
   const task = new AbortController();
   active = task;
@@ -100,7 +106,7 @@ async function refresh(fit = false, proposed?: Plan) {
   try {
     if (!plan.cells.length) {
       await viewport.show([], task.signal, () => {}, false);
-      if (proposed) editor.acceptConfiguration(proposed);
+      commit();
       displayed = undefined;
       displayedPlan = undefined;
       controls();
@@ -139,7 +145,7 @@ async function refresh(fit = false, proposed?: Plan) {
       },
       fit || !displayed,
     );
-    if (proposed) editor.acceptConfiguration(proposed);
+    commit();
     displayed = result;
     displayedPlan = editor.plan;
     controls();
@@ -221,16 +227,12 @@ element("fit").onclick = () => {
   if (planView.hidden) viewport.fit();
   else drawing.fit();
 };
-element("previous-alternative").onclick = () => {
-  editor.previousAlternative();
-  selection.reset();
-  void refresh();
-};
-element("next-alternative").onclick = () => {
-  editor.nextAlternative();
-  selection.reset();
-  void refresh();
-};
+function navigate(direction: -1 | 1) {
+  const target = editor.alternative(direction);
+  if (target) void refresh(false, target.plan, target);
+}
+element("previous-alternative").onclick = () => navigate(-1);
+element("next-alternative").onclick = () => navigate(1);
 exportButton.onclick = exportStructure;
 element("cancel").onclick = () => {
   active?.abort();
