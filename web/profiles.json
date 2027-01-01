@@ -1,0 +1,131 @@
+{
+  "defaultProfile": "Manufacturing",
+  "profiles": {
+    "Manufacturing": {
+      "name": "Manufacturing",
+      "version": 1,
+      "bay_width": 6,
+      "extra_courses": 3,
+      "roofs": ["Monitor", "Gable", "Sawtooth", "DoubleGable"],
+      "stacks": 1,
+      "pier": "brick",
+      "cornice": "trim",
+      "timber": false,
+      "gallery": false,
+      "window_width": 3,
+      "entrance": {
+        "kind": "Freight",
+        "width": 5,
+        "height": 5
+      }
+    },
+    "Steam": {
+      "name": "Steam",
+      "version": 1,
+      "bay_width": 5,
+      "extra_courses": 5,
+      "roofs": ["Gable", "Monitor", "Gambrel", "DoubleGable"],
+      "stacks": 2,
+      "pier": "brick",
+      "cornice": "trim",
+      "timber": false,
+      "gallery": false,
+      "window_width": 3,
+      "entrance": {
+        "kind": "Freight",
+        "width": 5,
+        "height": 5
+      }
+    },
+    "Refinery": {
+      "name": "Refinery",
+      "version": 1,
+      "bay_width": 4,
+      "extra_courses": 6,
+      "roofs": ["Flat", "Shed", "Sawtooth", "Monitor"],
+      "stacks": 3,
+      "pier": "base",
+      "cornice": "roof",
+      "timber": false,
+      "gallery": false,
+      "window_width": 2,
+      "entrance": {
+        "kind": "Freight",
+        "width": 5,
+        "height": 5
+      }
+    },
+    "Sawmill": {
+      "name": "Sawmill",
+      "version": 1,
+      "bay_width": 7,
+      "extra_courses": 2,
+      "roofs": ["Shed", "Sawtooth", "Monitor", "Gable"],
+      "stacks": 1,
+      "pier": "wood",
+      "cornice": "wood",
+      "timber": true,
+      "gallery": false,
+      "window_width": 5,
+      "entrance": {
+        "kind": "Freight",
+        "width": 5,
+        "height": 5
+      }
+    },
+    "Warehouse": {
+      "name": "Warehouse",
+      "version": 1,
+      "bay_width": 5,
+      "extra_courses": 4,
+      "roofs": ["Gable", "Flat", "Gambrel", "DoubleGable"],
+      "stacks": 0,
+      "pier": "brick",
+      "cornice": "roof",
+      "timber": false,
+      "gallery": true,
+      "window_width": 2,
+      "entrance": {
+        "kind": "Freight",
+        "width": 5,
+        "height": 5
+      }
+    },
+    "Railway": {
+      "name": "Railway",
+      "version": 1,
+      "bay_width": 8,
+      "extra_courses": 4,
+      "roofs": ["Monitor", "Sawtooth", "DoubleGable", "Gable"],
+      "stacks": 0,
+      "pier": "iron",
+      "cornice": "roof",
+      "timber": false,
+      "gallery": false,
+      "window_width": 5,
+      "entrance": {
+        "kind": "Rail",
+        "width": 7,
+        "height": 6
+      }
+    },
+    "Service": {
+      "name": "Service",
+      "version": 1,
+      "bay_width": 4,
+      "extra_courses": 1,
+      "roofs": ["Gable", "Shed", "Flat", "Gambrel"],
+      "stacks": 0,
+      "pier": "brick",
+      "cornice": "trim",
+      "timber": false,
+      "gallery": false,
+      "window_width": 3,
+      "entrance": {
+        "kind": "Pedestrian",
+        "width": 2,
+        "height": 3
+      }
+    }
+  }
+}

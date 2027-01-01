@@ -3,7 +3,7 @@
 use crate::CATALOGUE;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use facbuilder::{
-    Design, LAYERS, export, generate,
+    Design, export, generate,
     plan::{Layer, Plan, Portal, Profile, Site},
 };
 use flate2::{Compression, read::GzDecoder, write::GzEncoder};
@@ -30,8 +30,8 @@ struct Footprint {
     /// Optional excluded exterior cells as pairs [x, z].
     #[serde(default)]
     excluded: BTreeSet<Site>,
-    /// Manufacturing, Steam, Refinery, Sawmill, Warehouse, Railway, or Service.
-    profile: Option<String>,
+    /// Built-in profile name or versioned profile configuration.
+    profile: Option<Value>,
     /// Minimum clear interior height in blocks. Defaults to 8.
     clearance: Option<i32>,
     /// Exterior allowance in blocks. Defaults to 2.
@@ -71,7 +71,7 @@ struct Project {
 
 // Limit expansion of tool arguments and compressed transfers independently of
 // the generator. Large projects can still be opened through the editor's JSON import.
-const MAX_TRANSFER_BYTES: usize = 16 * 1024 * 1024;
+const MAX_TRANSFER_BYTES: usize = 16 << 20;
 const ESTIMATED_BYTES_PER_CELL: usize = 24;
 
 impl Footprint {
@@ -94,35 +94,29 @@ impl Footprint {
         }
 
         let profile = match self.profile {
-            None => Profile::Manufacturing,
-            Some(name) => serde_json::from_value(Value::String(name))
-                .map_err(|_| "Unknown building profile".to_owned())?,
+            None => Profile::builtin(None)?,
+            Some(value) => {
+                serde_json::from_value(value).map_err(|_| "Unknown building profile".to_owned())?
+            }
         };
         let seed = self.seed.unwrap_or_default();
-        let defaults = [
-            (true, 0),
-            (true, 2),
-            (true, 100),
-            (true, 1),
-            (false, 4),
-            (false, 5),
-            (false, 3),
-            (true, 10),
-        ];
-        let layers = LAYERS
-            .into_iter()
-            .zip(defaults)
-            .map(|(name, (enabled, amount))| {
-                let layer = Layer {
-                    enabled,
-                    seed,
-                    amount,
-                    count: None,
-                    beside: false,
-                };
-                (name.to_owned(), layer)
-            })
-            .collect();
+        let layer = |enabled, amount| Layer {
+            enabled,
+            amount,
+            seed,
+            count: None,
+            beside: false,
+        };
+        let layers = BTreeMap::from([
+            ("shell".into(), layer(true, 0)),
+            ("roof".into(), layer(true, 2)),
+            ("openings".into(), layer(true, 100)),
+            ("foundation".into(), layer(true, 1)),
+            ("supports".into(), layer(false, 4)),
+            ("floor".into(), layer(false, 5)),
+            ("partitions".into(), layer(false, 3)),
+            ("details".into(), layer(true, 10)),
+        ]);
 
         Ok(Plan {
             cells: cells.into_iter().collect(),

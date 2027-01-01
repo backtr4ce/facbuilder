@@ -26,7 +26,7 @@ fn workshop() -> Plan {
         cells,
         excluded: BTreeSet::new(),
         zones: BTreeMap::new(),
-        profile: Profile::Manufacturing,
+        profile: Profile::builtin(None).unwrap(),
         clearance: 7,
         allowance: 2,
         expand: false,
@@ -513,4 +513,29 @@ fn default_material(role: &str, shape: &str) -> String {
     });
     let name = INDEX["roles"][role][0].as_str().unwrap();
     INDEX["families"][name][shape].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn versioned_profiles_survive_serialization_and_reject_unsafe_roles() {
+    let mut plan = workshop();
+    plan.profile = serde_json::from_str(r#""Railway""#).unwrap();
+    plan.profile.name = "Exchange".into();
+    plan.profile.spec.bay_width = 9;
+    let saved = serde_json::to_string(&plan).unwrap();
+    let mut restored: Plan = serde_json::from_str(&saved).unwrap();
+    assert_eq!(restored.profile.spec.bay_width, 9);
+    assert_eq!(restored.profile.name, "Exchange");
+    restored.validate().unwrap();
+    restored.profile.spec.cornice = "glass".into();
+    assert!(restored.validate().is_err());
+}
+
+#[test]
+fn required_rooftop_stacks_need_a_roof() {
+    let mut plan = workshop();
+    plan.layers.get_mut("details").unwrap().count = Some(1);
+    plan.layers.get_mut("roof").unwrap().enabled = false;
+    assert!(plan.validate().unwrap_err().contains("Enable the roof"));
+    plan.layers.get_mut("details").unwrap().count = None;
+    plan.validate().unwrap();
 }

@@ -1,3 +1,7 @@
+import library from "./profiles.json";
+export type Profile = (typeof library.profiles)["Manufacturing"];
+export const profiles: Record<string, Profile> = library.profiles;
+export const defaultProfile = profiles[library.defaultProfile];
 export type Site = [number, number];
 export type Position = [number, number, number];
 
@@ -39,7 +43,7 @@ export interface Plan {
   cells: Position[];
   excluded: Site[];
   zones: Record<number, { height: number; roof: string }>;
-  profile: string;
+  profile: Profile;
   clearance: number;
   allowance: number;
   expand: boolean;
@@ -71,7 +75,7 @@ export function initialPlan(): Plan {
     cells,
     excluded: [],
     zones: {},
-    profile: "Manufacturing",
+    profile: structuredClone(defaultProfile),
     clearance: 8,
     allowance: 2,
     expand: false,
@@ -89,11 +93,10 @@ export function initialPlan(): Plan {
     columns: false,
     ports: [
       {
-        kind: "Freight",
+        ...defaultProfile.entrance,
         profileDefault: true,
         at: null,
-        width: 5,
-        height: 5,
+
         sealed: false,
         sill: 0,
       },

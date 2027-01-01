@@ -10,16 +10,7 @@ import {
 import type { Editor } from "./editor";
 import type { Block, Plan } from "./model";
 
-const profiles = [
-  "Manufacturing",
-  "Steam",
-  "Refinery",
-  "Sawmill",
-  "Warehouse",
-  "Railway",
-  "Service",
-];
-
+import { profiles } from "./model";
 const options: Record<string, [string, string, number]> = {
   shell: ["Masonry", "Bay width adjustment", -3],
   roof: ["Roof", "Run per rise", 1],
@@ -61,18 +52,12 @@ export function settings(editor: Editor, update: Update, preview?: Block[]) {
   const plan = editor.plan;
   const basic = element("settings");
   basic.replaceChildren(
-    choice("Profile", profiles, plan.profile, (value) => {
+    choice("Profile", Object.keys(profiles), plan.profile.name, (value) => {
       update((draft) => {
-        draft.profile = value;
+        draft.profile = structuredClone(profiles[value]);
         for (const port of draft.ports) {
           if (!port.profileDefault || draft.layers.openings.locked) continue;
-          if (value === "Railway") {
-            Object.assign(port, { kind: "Rail", width: 7, height: 6 });
-          } else if (value === "Service") {
-            Object.assign(port, { kind: "Pedestrian", width: 2, height: 3 });
-          } else {
-            Object.assign(port, { kind: "Freight", width: 5, height: 5 });
-          }
+          Object.assign(port, draft.profile.entrance);
         }
       });
     }),

@@ -1,6 +1,6 @@
 use crate::construction::{Construction, Shape};
 use crate::layout::{Front, Layout};
-use crate::plan::{Portal, Profile, Site, step};
+use crate::plan::{Portal, Site, step};
 use crate::variation::Decision;
 use std::collections::BTreeSet;
 
@@ -130,11 +130,7 @@ impl Construction<'_> {
     }
 
     fn glaze_panel(&mut self, front: &Front, panel: &[Site], sill: i32, height: i32, eave: i32) {
-        let preferred = match self.plan.profile {
-            Profile::Warehouse | Profile::Refinery => 2,
-            Profile::Railway | Profile::Sawmill => 5,
-            _ => 3,
-        };
+        let preferred = self.plan.profile.spec.window_width;
         let settings = self.plan.layer("openings");
         let variation = settings.sample(Decision::OpeningWidth, front.zone, -1..=1);
         let style = settings.sample(Decision::WindowStyle, front.zone, 0..=5);

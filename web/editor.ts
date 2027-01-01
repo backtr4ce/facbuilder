@@ -1,4 +1,4 @@
-import { initialPlan, type Plan } from "./model";
+import { profiles, initialPlan, type Plan } from "./model";
 
 export interface Project {
   plan: Plan;
@@ -129,6 +129,13 @@ export class Editor {
       index > project.alternatives.length
     ) {
       throw new Error("The saved alternative number is invalid.");
+    }
+    for (const plan of [project.plan, ...project.alternatives]) {
+      if (typeof plan.profile === "string") {
+        const profile = profiles[plan.profile];
+        if (!profile) throw new Error("Unknown saved profile");
+        plan.profile = structuredClone(profile);
+      }
     }
     this.project = project;
     this.histories.clear();

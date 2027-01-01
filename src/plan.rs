@@ -21,44 +21,74 @@ pub enum Roof {
     Flat,
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize, Debug)]
-pub enum Profile {
-    Manufacturing,
-    Steam,
-    Refinery,
-    Sawmill,
-    Warehouse,
-    Railway,
-    Service,
+#[derive(Clone, Deserialize, Serialize, Debug)]
+#[serde(try_from = "ProfileInput")]
+pub struct Profile {
+    pub name: String,
+    #[serde(flatten)]
+    pub spec: ProfileSpec,
 }
 
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum ProfileInput {
+    Legacy(String),
+    Snapshot {
+        name: String,
+        #[serde(flatten)]
+        spec: ProfileSpec,
+    },
+}
+
+#[derive(Clone, Deserialize, Serialize, Debug)]
 pub struct ProfileSpec {
+    pub version: u32,
     pub bay_width: i32,
     pub extra_courses: i32,
     pub roofs: [Roof; 4],
     pub stacks: usize,
+    pub pier: String,
+    pub cornice: String,
+    pub timber: bool,
+    pub gallery: bool,
+    pub window_width: i32,
+    pub entrance: Entrance,
+}
+
+#[derive(Clone, Deserialize, Serialize, Debug)]
+pub struct Entrance {
+    pub kind: String,
+    pub width: i32,
+    pub height: i32,
+}
+
+impl TryFrom<ProfileInput> for Profile {
+    type Error = String;
+    fn try_from(input: ProfileInput) -> Result<Self, String> {
+        match input {
+            ProfileInput::Legacy(name) => Self::builtin(Some(&name)),
+            ProfileInput::Snapshot { name, spec } => Ok(Self { name, spec }),
+        }
+    }
 }
 
 impl Profile {
-    // Clear span rhythm, extra wall courses, preferred silhouettes, stack count
-    pub fn spec(self) -> ProfileSpec {
-        use Roof::*;
-        let (bay_width, extra_courses, roofs, stacks) = match self {
-            Self::Manufacturing => (6, 3, [Monitor, Gable, Sawtooth, DoubleGable], 1),
-            Self::Steam => (5, 5, [Gable, Monitor, Gambrel, DoubleGable], 2),
-            Self::Refinery => (4, 6, [Flat, Shed, Sawtooth, Monitor], 3),
-            Self::Sawmill => (7, 2, [Shed, Sawtooth, Monitor, Gable], 1),
-            Self::Warehouse => (5, 4, [Gable, Flat, Gambrel, DoubleGable], 0),
-            Self::Railway => (8, 4, [Monitor, Sawtooth, DoubleGable, Gable], 0),
-            Self::Service => (4, 1, [Gable, Shed, Flat, Gambrel], 0),
-        };
-
-        ProfileSpec {
-            bay_width,
-            extra_courses,
-            roofs,
-            stacks,
+    pub fn builtin(name: Option<&str>) -> Result<Self, String> {
+        #[derive(Deserialize)]
+        struct Library {
+            #[serde(rename = "defaultProfile")]
+            default_profile: String,
+            profiles: BTreeMap<String, Profile>,
         }
+        let mut library: Library = serde_json::from_str(include_str!("../web/profiles.json"))
+            .map_err(|e| e.to_string())?;
+        library
+            .profiles
+            .remove(name.unwrap_or(&library.default_profile))
+            .ok_or_else(|| "Unknown building profile".to_owned())
+    }
+    pub fn spec(&self) -> &ProfileSpec {
+        &self.spec
     }
 }
 
@@ -111,7 +141,84 @@ pub struct Plan {
     pub locked_blocks: BTreeMap<String, Vec<crate::Block>>,
 }
 
+#[derive(Debug, thiserror::Error)]
+pub enum ConstraintError {
+    #[error("Invalid profile {0}. Check version, proportions, roof styles and material roles.")]
+    Profile(String),
+    #[error("Zone {0} eaves violate clearance")]
+    Clearance(usize),
+    #[error("Interior overlaps exclusion at {0}, {1}")]
+    Exclusion(i32, i32),
+    #[error("Two zones claim the same interior at {0}, {1}")]
+    Overlap(i32, i32),
+    #[error("Only 0 of {0} requested chimneys fit. {1}")]
+    NoStackSite(usize, &'static str),
+    #[error("Requested {0} roof chimneys but only {1} interior sites exist.")]
+    StackCapacity(usize, usize),
+}
+
 impl Plan {
+    pub fn preflight(&self) -> Result<(), ConstraintError> {
+        let spec = self.profile.spec();
+        if spec.version != 1
+            || self.profile.name.trim().is_empty()
+            || !(2..=384).contains(&spec.bay_width)
+            || !(0..=384).contains(&spec.extra_courses)
+            || !(1..=384).contains(&spec.window_width)
+            || spec.roofs.contains(&Roof::Auto)
+            || !matches!(
+                spec.pier.as_str(),
+                "iron" | "base" | "wood" | "brick" | "trim"
+            )
+            || !matches!(spec.cornice.as_str(), "trim" | "wood" | "roof")
+            || spec.entrance.width < 1
+            || spec.entrance.height < 1
+        {
+            return Err(ConstraintError::Profile(self.profile.name.clone()));
+        }
+        let mut sites = BTreeMap::new();
+        for &(x, z, id) in &self.cells {
+            if self.excluded.contains(&(x, z)) {
+                return Err(ConstraintError::Exclusion(x, z));
+            }
+            if sites.insert((x, z), id).is_some_and(|old| old != id) {
+                return Err(ConstraintError::Overlap(x, z));
+            }
+            if id != 0
+                && self
+                    .zones
+                    .get(&id)
+                    .is_some_and(|zone| zone.height > 0 && zone.height < self.clearance)
+            {
+                return Err(ConstraintError::Clearance(id));
+            }
+        }
+        if let Some(details) = self.layers.get("details")
+            && details.enabled
+            && let Some(count) = details.count
+            && count > 0
+        {
+            if !details.beside {
+                if self.layers.get("roof").is_some_and(|roof| !roof.enabled) {
+                    return Err(ConstraintError::NoStackSite(
+                        count,
+                        "Enable the roof or choose detached stacks.",
+                    ));
+                }
+                if count > sites.len() {
+                    return Err(ConstraintError::StackCapacity(count, sites.len()));
+                }
+            } else if !self.expand && self.allowance == 1 {
+                // Every cell in this margin is interior, wall or excluded.
+                return Err(ConstraintError::NoStackSite(
+                    count,
+                    "Detached stacks need allowance beyond the one-block wall.",
+                ));
+            }
+        }
+        Ok(())
+    }
+
     pub fn layer(&self, name: &str) -> &Layer {
         &self.layers[name]
     }
@@ -155,6 +262,6 @@ impl Plan {
         {
             return Err("Invalid connection dimensions.".into());
         }
-        Ok(())
+        self.preflight().map_err(|error| error.to_string())
     }
 }

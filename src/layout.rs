@@ -107,9 +107,6 @@ fn assign_zones(plan: &Plan) -> Result<(ZoneMap, BTreeSet<usize>), String> {
     let mut inside = BTreeMap::new();
     let mut unassigned = BTreeSet::new();
     for &(x, z, id) in &plan.cells {
-        if plan.excluded.contains(&(x, z)) {
-            return Err(format!("Interior overlaps exclusion at {x}, {z}"));
-        }
         if id == 0 {
             unassigned.insert((x, z));
         } else {

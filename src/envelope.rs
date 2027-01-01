@@ -1,6 +1,6 @@
 use crate::construction::{Construction, Shape};
 use crate::layout::Mass;
-use crate::plan::{DIRECTIONS, Profile, Roof, Site, step};
+use crate::plan::{DIRECTIONS, Roof, Site, step};
 use crate::variation::Decision;
 
 impl Construction<'_> {
@@ -14,13 +14,9 @@ impl Construction<'_> {
             .sample(Decision::BrickCourses, 0, 0..=4);
         let plinth_style = foundation.sample(Decision::Plinth, 0, 0..=3);
         let cornice_style = self.plan.layer("shell").sample(Decision::Cornice, 0, 0..=2);
-        let (pier_material, cornice) = match self.plan.profile {
-            Profile::Sawmill => ("wood", "wood"),
-            Profile::Railway => ("iron", "roof"),
-            Profile::Refinery => ("base", "roof"),
-            Profile::Warehouse => ("brick", "roof"),
-            _ => ("brick", "trim"),
-        };
+        let profile = self.plan.profile.spec();
+        let pier_material = profile.pier.as_str();
+        let cornice = profile.cornice.as_str();
 
         for (&site, zone) in &self.layout.skin {
             let mass = &self.layout.masses[zone];
@@ -102,7 +98,7 @@ impl Construction<'_> {
                     _ => Shape::Full,
                 };
                 self.place("shell", projection, eave - 1, cornice, molding);
-                if matches!(self.plan.profile, Profile::Warehouse) && eave >= 11 {
+                if self.plan.profile.spec.gallery && eave >= 11 {
                     self.place("shell", projection, 6, "wood", Shape::Slab { upper: true });
                 }
                 if foundation.enabled && !pier {
@@ -171,7 +167,7 @@ impl Construction<'_> {
                     } else {
                         "glass"
                     }
-                } else if matches!(self.plan.profile, Profile::Sawmill) {
+                } else if self.plan.profile.spec.timber {
                     "wood"
                 } else {
                     "brick"

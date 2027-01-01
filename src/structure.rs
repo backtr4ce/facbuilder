@@ -1,5 +1,5 @@
 use crate::construction::{Construction, Shape};
-use crate::plan::{DIRECTIONS, Profile, Site, step};
+use crate::plan::{DIRECTIONS, Site, step};
 use crate::variation::Decision;
 use std::collections::BTreeSet;
 
@@ -35,7 +35,7 @@ impl Construction<'_> {
 
             if supports.enabled && frames.contains(&(*zone, along)) {
                 let tie = self.plan.clearance;
-                let material = if matches!(self.plan.profile, Profile::Sawmill) {
+                let material = if self.plan.profile.spec.timber {
                     "wood"
                 } else {
                     "iron"

@@ -8,6 +8,7 @@ default = ["server"]
 server = ["dioxus/server"]
 
 [dependencies]
+thiserror = "2.0.28"
 geo = "0.34.0"
 glam = "0.34.4"
 serde = { version = "1.0.230", features = ["derive"] }
