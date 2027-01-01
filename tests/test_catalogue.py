@@ -111,3 +111,30 @@ class CatalogueTests(unittest.TestCase):
         self.assertEqual(families_for(blocks)["plain"]["stairs"], "steps")
         blocks["steps"]["production"]["tier"] = "expensive"
         self.assertNotIn("trim", select(blocks, families_for(blocks)))
+
+    def test_oxidation_requires_both_states_and_a_grounded_recipe(self):
+        base = "minecraft:copper_block"
+        weathered = "minecraft:oxidized_copper"
+        recipes = {
+            "storage": {
+                "type": "minecraft:crafting_shaped",
+                "pattern": ["xxx"] * 3,
+                "key": {"x": {"item": "minecraft:raw_copper"}},
+                "result": {"id": base},
+            },
+            "cut": {
+                "type": "minecraft:stonecutting",
+                "ingredient": {"item": weathered},
+                "result": {"id": "cut", "count": 4},
+            },
+        }
+        supply, _, _ = analyze(recipes, {}, {base})
+        self.assertNotIn("cut", supply)
+        supply, _, _ = analyze(recipes, {}, {base, weathered})
+        self.assertEqual(supply["cut"].units, 2.25)
+        self.assertEqual(supply[weathered].process, "minecraft:oxidation")
+        self.assertEqual(supply["cut"].ingredients, (weathered,))
+        recipes["storage"]["neoforge:conditions"] = [{"type": "neoforge:mod_loaded"}]
+        supply, _, unknown = analyze(recipes, {}, {base, weathered})
+        self.assertNotIn("cut", supply)
+        self.assertIn("storage", unknown)

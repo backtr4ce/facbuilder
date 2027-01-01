@@ -16,6 +16,19 @@ def location(name: str, folder: str, extension: str = ".json") -> str:
     return f"assets/{namespace}/{folder}/{resource}{extension}"
 
 
+FACE_AXIS = {"east": 0, "west": 0, "up": 1, "down": 1, "north": 2, "south": 2}
+
+
+def resolve_texture(token: str, textures: dict[str, str]) -> str:
+    seen = set()
+    while token.startswith("#"):
+        if token in seen:
+            raise ValueError("texture cycle")
+        seen.add(token)
+        token = textures[token[1:]]
+    return token
+
+
 @dataclass
 class Resources:
     assets: dict[str, ZipFile] = field(default_factory=dict)
@@ -61,7 +74,9 @@ class Resources:
             self.pack[path] = self.assets[path].read(path)
         return self.pack[path]
 
-    def model(self, name, seen=frozenset()):
+    def model(
+        self, name: str, seen: frozenset[str] = frozenset()
+    ) -> tuple[dict[str, str], list[dict]]:
         if name in seen:
             raise ValueError("model inheritance cycle")
         data = json.loads(self.collect(location(name, "models")))
@@ -70,7 +85,7 @@ class Resources:
         )
         return textures | data.get("textures", {}), data.get("elements", elements)
 
-    def surfaces(self, state):
+    def surfaces(self, state: dict) -> tuple[np.ndarray, list[str], bool]:
         variants = list(state.get("variants", {}).values()) + [
             part["apply"] for part in state.get("multipart", [])
         ]
@@ -91,28 +106,12 @@ class Resources:
                         and "rotation" not in element
                     )
                     for face, info in element["faces"].items():
-                        token = info["texture"]
-                        seen = set()
-                        while token.startswith("#"):
-                            if token in seen:
-                                raise ValueError("texture cycle")
-                            seen.add(token)
-                            token = textures[token[1:]]
-                        axis = {
-                            "east": 0,
-                            "west": 0,
-                            "up": 1,
-                            "down": 1,
-                            "north": 2,
-                            "south": 2,
-                        }[face]
-                        area = np.prod(np.delete(size, axis))
-                        areas[token] += (
-                            area
-                            * part.get("weight", 1)
-                            / total
-                            * (0.25 if axis == 1 else 1)
-                        )
+                        token = resolve_texture(info["texture"], textures)
+                        axis = FACE_AXIS[face]
+                        area = float(np.prod(np.delete(size, axis)))
+                        vertical_axis = 2 if part.get("x", 0) % 180 else 1
+                        exposure = 0.25 if axis == vertical_axis else 1.0
+                        areas[token] += area * exposure * part.get("weight", 1) / total
         if not areas or sum(areas.values()) <= 0:
             raise ValueError("no visible surfaces")
         tiles = []

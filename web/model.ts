@@ -1,4 +1,4 @@
-import library from "./profiles.json";
+import library from "./profiles.json" with { type: "json" };
 export type Profile = (typeof library.profiles)["Manufacturing"];
 export const profiles: Record<string, Profile> = library.profiles;
 export const defaultProfile = profiles[library.defaultProfile];

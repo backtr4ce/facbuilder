@@ -29,7 +29,10 @@ for expected, entry in zip(preview, structure["blocks"], strict=True):
     state = structure["palette"][entry["state"]]
     assert state["Name"] == expected["id"]
     assert state.get("Properties", {}) == expected["properties"]
-    assert catalogue["blocks"][expected["id"]]["recipes"]
+    item = catalogue["blocks"][expected["id"]]
+    production = item["production"]
+    assert production["tier"] in {"bulk", "detail"}
+    assert item["recipes"] or production["chain"] == [expected["id"]]
     placed[str(state["Name"])] += 1
 
 assert placed == Counter(block["id"] for block in preview)

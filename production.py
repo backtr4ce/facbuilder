@@ -21,6 +21,11 @@ COMMON = {
     "granite",
     "dirt",
     "netherrack",
+    "raw_copper",
+    "ink_sac",
+    "bone",
+    "dandelion",
+    "poppy",
 }
 SCARCE = {"netherite", "diamond", "emerald", "elytra", "ancient_debris", "nether_star"}
 PROCESSES = {
@@ -53,12 +58,18 @@ class Supply:
     tier: str
     units: Fraction
     path: tuple[str, ...]
+    process: str = "harvest"
+    batch: int = 1
+    ingredients: tuple[str, ...] = ()
 
     def report(self):
         return {
             "tier": self.tier,
             "inputs": str(self.units),
             "chain": self.path,
+            "process": self.process,
+            "batch": self.batch,
+            "ingredients": self.ingredients,
             "certainty": "conditional on harvest and enabled recipes",
         }
 
@@ -133,7 +144,8 @@ def rank(supply):
     )
 
 
-def analyze(recipes, tags):
+def analyze(recipes: dict, tags: dict, states: set[str] | None = None):
+    """Quantities per output without assigning prices to time, energy or tools."""
     routes = defaultdict(list)
     unknown = set()
     for key, recipe in sorted(recipes.items()):
@@ -145,6 +157,17 @@ def analyze(recipes, tags):
             unknown.add(key)
         for process in processes:
             routes[process.result].append(process)
+    # Vanilla weathering is an in-world process, conditional on unwaxed
+    # copper and time. Only link verified resources at both ends.
+    if states and {"minecraft:copper_block", "minecraft:oxidized_copper"} <= states:
+        routes["minecraft:oxidized_copper"].append(
+            Process(
+                "minecraft:oxidized_copper",
+                1,
+                (("minecraft:copper_block",),),
+                "minecraft:oxidation",
+            )
+        )
     names = {
         name
         for options in routes.values()
@@ -159,7 +182,6 @@ def analyze(recipes, tags):
             tier = "expensive"
         elif name in (
             "minecraft:iron_ingot",
-            "minecraft:copper_ingot",
             "minecraft:gold_ingot",
         ):
             tier = "detail"
@@ -193,7 +215,19 @@ def analyze(recipes, tags):
                 if None in parents:
                     continue
                 units = sum(parent.units for parent in parents) / p.count
+                # Re-evaluate bulk quantities after stonecutting. A dense
+                # storage block may yield many economical facing pieces.
                 tier = max(parents, key=rank).tier
+                if (
+                    tier == "detail"
+                    and units <= 3
+                    and all(
+                        not set(parent.path)
+                        & {"minecraft:iron_ingot", "minecraft:gold_ingot"}
+                        for parent in parents
+                    )
+                ):
+                    tier = "bulk"
                 if units > 8 and tier == "bulk":
                     tier = "detail"
                 if units > 32:
@@ -203,7 +237,14 @@ def analyze(recipes, tags):
                         [name, *[x for parent in parents for x in parent.path]]
                     )
                 )
-                candidate = Supply(tier, units, path)
+                candidate = Supply(
+                    tier,
+                    units,
+                    path,
+                    p.kind,
+                    p.count,
+                    tuple(parent.path[0] for parent in parents),
+                )
                 if name not in supply or rank(candidate) < rank(supply[name]):
                     supply[name] = candidate
                     changed = True

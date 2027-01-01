@@ -1,28 +1,21 @@
 import { choice, element, row, toggle } from "./controls";
 import type { Block, Plan } from "./model";
 
-interface Ingredient {
-  item?: string;
-  tag?: string;
-}
-
-interface Recipe {
-  type: string;
-  result: { count?: number };
-  ingredient?: Ingredient;
-  ingredients?: Ingredient[];
-  key?: Record<string, Ingredient>;
-  pattern?: string[];
+interface Production {
+  process: string;
+  batch: number;
+  ingredients: string[];
 }
 
 export interface Catalogue {
+  supply: Record<string, Production>;
   roles: Record<string, string[]>;
   families: Record<string, Record<string, string>>;
   blocks: Record<
     string,
     {
       shape: "full" | "slab" | "stairs";
-      recipes: Recipe[];
+
       state: { variants?: Record<string, unknown> };
     }
   >;
@@ -34,25 +27,6 @@ function add(items: Quantities, name: string, quantity: number) {
   items.set(name, (items.get(name) ?? 0) + quantity);
 }
 
-function ingredients(recipe: Recipe): Ingredient[] {
-  if (recipe.ingredient) return [recipe.ingredient];
-  if (recipe.ingredients) return recipe.ingredients;
-  const pattern = recipe.pattern?.join("").replaceAll(" ", "");
-  if (!pattern || !recipe.key) return [];
-  return [...pattern].map((symbol) => recipe.key![symbol]);
-}
-
-// Prefer direct stonecutting from a base resource over circular conversions
-// between decorative variants. Count complete batches, including offcuts.
-function priority(recipe: Recipe): number {
-  const source = recipe.ingredient;
-  if (source?.item === "minecraft:cobbled_deepslate") return 0;
-  if (source?.item?.startsWith("minecraft:")) return 1;
-  if (source?.tag) return 2;
-  if (recipe.pattern) return 3;
-  return 4;
-}
-
 function estimate(items: Quantities, catalogue: Catalogue) {
   const inputs: Quantities = new Map();
   const unresolved: Quantities = new Map();
@@ -62,32 +36,21 @@ function estimate(items: Quantities, catalogue: Catalogue) {
       add(unresolved, name, count);
       return;
     }
-    const block = catalogue.blocks[name];
-    if (!block) {
+    const route = catalogue.supply[name];
+    if (!route) {
+      add(unresolved, name, count);
+      return;
+    }
+    if (route.process === "harvest") {
       add(inputs, name, count);
       return;
     }
-
-    const recipes = block.recipes.toSorted((a, b) => priority(a) - priority(b));
-    for (const recipe of recipes) {
-      const components = ingredients(recipe);
-      if (
-        !components.length ||
-        components.some((item) => !item?.item && !item?.tag)
-      ) {
-        continue;
-      }
-      const batches = Math.ceil(count / (recipe.result.count ?? 1));
-      const required: Quantities = new Map();
-      for (const item of components) {
-        add(required, item.item ?? "#" + item.tag, batches);
-      }
-      for (const [source, quantity] of required) {
-        expand(source, quantity, [...path, name]);
-      }
-      return;
-    }
-    add(unresolved, name, count);
+    // Count repeated ingredients before rounding to whole production batches.
+    const batches = Math.ceil(count / route.batch);
+    const required: Quantities = new Map();
+    for (const item of route.ingredients) add(required, item, batches);
+    for (const [source, quantity] of required)
+      expand(source, quantity, [...path, name]);
   }
 
   for (const [name, count] of items) expand(name, count, []);
@@ -118,7 +81,7 @@ export function quantities(blocks: Block[], catalogue: Catalogue) {
   parts.open = true;
   element("requirements").replaceChildren(
     parts,
-    list("Estimated recipe inputs", inputs),
+    list("Estimated inputs if recipes are enabled", inputs),
     list("Unresolved tags or conversions", unresolved),
   );
 }

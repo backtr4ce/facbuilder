@@ -5,14 +5,14 @@ import os
 from collections import defaultdict
 from contextlib import ExitStack
 from pathlib import Path
-from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
+from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile, ZipInfo
 
 from appearance import classify, contact_sheet
 from assets import Resources, location
 from production import analyze, members
 
 
-def geometry(name, state, cube):
+def geometry(name: str, state: dict, cube: bool) -> str:
     keys = set(state.get("variants", {}))
     if cube and keys == {""}:
         return "full"
@@ -27,14 +27,14 @@ def geometry(name, state, cube):
         for h in ("top", "bottom")
     ):
         return "stairs"
-    raise ValueError(
-        "special placement required: "
-        + ",".join(sorted({p.split("=")[0] for k in keys for p in k.split(",")}))
-        or "multipart"
+    properties = sorted({p.split("=")[0] for k in keys for p in k.split(",") if p})
+    reason = ",".join(properties) or (
+        "multipart" if "multipart" in state else "non-cubic model"
     )
+    raise ValueError(f"special placement required: {reason}")
 
 
-def categories(name, tags):
+def categories(name: str, tags: list[str]) -> list[str]:
     words = set(name.split(":")[1].split("_"))
     words.update(tag.split(":")[1] for tag in tags)
     result = []
@@ -73,7 +73,7 @@ def categories(name, tags):
     return result
 
 
-def families_for(blocks):
+def families_for(blocks: dict) -> dict[str, dict[str, str]]:
     families = {}
     for name, b in blocks.items():
         if b["shape"] != "full":
@@ -109,7 +109,7 @@ def families_for(blocks):
     return families
 
 
-def select(blocks, families):
+def select(blocks: dict, families: dict) -> dict[str, list[str]]:
     roles = defaultdict(list)
     for name, family in families.items():
         b = blocks[name]
@@ -123,7 +123,19 @@ def select(blocks, families):
             roles[role].append(name)
     for role, names in roles.items():
         target = {"roof": 0.32, "trim": 0.78, "base": 0.45, "wood": 0.4}.get(role, 0.55)
-        names.sort(key=lambda n: (abs(blocks[n]["oklab"][0] - target), n))
+        if role == "glass":
+            names.sort(
+                key=lambda n: (blocks[n]["opacity"], not blocks[n]["neutral"], n)
+            )
+            continue
+        texture_weight = 1.0 if role == "trim" else 0.0
+        names.sort(
+            key=lambda n, target=target, weight=texture_weight: (
+                abs(blocks[n]["oklab"][0] - target)
+                + weight * blocks[n].get("variation", 0),
+                n,
+            )
+        )
     # Dense neutral stone can substitute for metal on bulk structural members.
     if not roles["iron"]:
         roles["iron"] = [n for n in roles["base"] if blocks[n]["neutral"]]
@@ -136,8 +148,11 @@ def build_catalogue(jars: list[Path], output: Path):
     samples = {}
     with ExitStack() as stack:
         for jar in jars:
-            r.index(stack.enter_context(ZipFile(jar)))
-        supply, routes, unknown = analyze(r.recipes, r.tags)
+            try:
+                r.index(stack.enter_context(ZipFile(jar)))
+            except (OSError, BadZipFile) as error:
+                raise RuntimeError(f"Cannot index JAR {jar}: {error}") from error
+        supply, routes, unknown = analyze(r.recipes, r.tags, r.states)
         tags = defaultdict(list)
         for tag in sorted(r.block_tags):
             for item in members(r.block_tags, tag):
@@ -211,6 +226,7 @@ def build_catalogue(jars: list[Path], output: Path):
             r.errors[root] = "source references unavailable"
     catalogue = {
         "roles": roles,
+        "supply": {name: entry.report() for name, entry in supply.items()},
         "families": families,
         "blocks": blocks,
         "tags": r.tags,
