@@ -80,6 +80,11 @@ Use named ranges, shared world limits and typed design choices. Expose palette s
 * Mcp: adds revisioned design sessions, spatial inspection, batch edits and undo
 
 
+=== Merge
+
+* Merge: everything
+
+
 === Res
 
 * Res: adds gitignore for symlinks
