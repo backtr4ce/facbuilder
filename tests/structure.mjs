@@ -31,8 +31,14 @@ try {
   await idle();
   await page.getByLabel("Support material").selectOption("Timber");
   await idle();
+  assert.match(
+    await page.locator("#supports").innerText(),
+    /[1-9]\d* floor columns/,
+  );
+  await page.getByLabel("Allow columns inside").uncheck();
+  await idle();
   const initial = await page.locator("#summary").innerText();
-  const span = page.getByLabel("Max span (0 unlimited)", { exact: true });
+  const span = page.getByLabel("Max span (0 auto)", { exact: true });
   await span.fill("6");
   await span.press("Tab");
   await idle();

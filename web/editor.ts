@@ -117,25 +117,22 @@ export class Editor {
   }
 }
 
-// Conjugate a full-period 32-bit recurrence by a reversible bit shuffle.
-// An odd increment and a multiplier congruent to 1 mod 4 visit every seed.
-export function nextSeed(layer: string, seed: number) {
-  let stream = 2166136261;
-  for (const character of layer)
-    stream = Math.imul(stream ^ character.charCodeAt(0), 16777619);
-  const state = seed ^ (seed >>> 16);
-  const next = (Math.imul(state, 1664525) + (stream | 1)) >>> 0;
-  return (next ^ (next >>> 16)) >>> 0;
+// Global changes start from the entered value, never from edit history.
+export function applySeed(plan: Plan, seed: number) {
+  for (const [key, layer] of Object.entries(plan.layers)) {
+    if (layer.locked || plan.locked_blocks?.[key]) {
+      layer.frozen_seed ??= plan.seed ?? 0;
+    } else {
+      layer.seed = 0;
+      delete layer.frozen_seed;
+    }
+  }
+  plan.seed = seed;
+  delete plan.palette_seed;
 }
 
 function advance(current: Plan) {
   const plan = structuredClone(current);
-  if (!plan.layers.shell.locked && !plan.locked_blocks?.shell) {
-    plan.palette_seed = ((plan.palette_seed ?? 0) + 1) >>> 0;
-  }
-  for (const [key, settings] of Object.entries(plan.layers)) {
-    if (!settings.locked && !plan.locked_blocks?.[key])
-      settings.seed = nextSeed(key, settings.seed);
-  }
+  applySeed(plan, ((plan.seed ?? 0) + 1) >>> 0);
   return plan;
 }

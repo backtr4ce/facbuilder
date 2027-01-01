@@ -101,7 +101,6 @@ async function refresh(fit = false, proposed?: Plan, navigation?: Project) {
   active = task;
   const plan = proposed ?? editor.plan;
   controls();
-  drawing.sync();
 
   const progress = element("progress");
   const stage = element("stage");
@@ -157,8 +156,8 @@ async function refresh(fit = false, proposed?: Plan, navigation?: Project) {
     displayedPlan = editor.plan;
     controls();
     selection.sync(result.blocks);
-    quantities(result.blocks, catalogue);
-    drawing.sync(result.zones, result.ports);
+    quantities(result.blocks);
+    drawing.sync(result.zones, result.ports, result.apertures, result.walls);
     element("summary").textContent =
       `${result.blocks.length.toLocaleString()} blocks`;
     notice.textContent = warnings.join(" ");
@@ -169,7 +168,12 @@ async function refresh(fit = false, proposed?: Plan, navigation?: Project) {
         error instanceof Error ? error.message : String(error);
       if (proposed) {
         controls();
-        drawing.sync(displayed?.zones, displayed?.ports);
+        drawing.sync(
+          displayed?.zones,
+          displayed?.ports,
+          displayed?.apertures,
+          displayed?.walls,
+        );
       }
     }
   } finally {
@@ -189,17 +193,8 @@ async function exportStructure() {
     return;
   }
 
-  const unresolved =
-    displayed && editor.plan.layers.openings.enabled
-      ? editor.plan.ports.length - displayed.ports.length
-      : 0;
-  const warning =
-    unresolved > 0
-      ? `${unresolved} requested opening(s) could not be placed. `
-      : "";
   const accepted = confirm(
-    warning +
-      "Use a Schematicannon mode that skips air. Replace with air can erase machinery inside the footprint. Export now?",
+    "Use a Schematicannon mode that skips air. Replace with air can erase machinery inside the footprint. Export now?",
   );
   if (!accepted || !displayed) return;
 

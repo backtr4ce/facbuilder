@@ -27,7 +27,15 @@ export interface Portal {
   sealed: boolean;
 }
 
+export interface WallRun {
+  cells: Site[];
+  outward: Site;
+  eave: number;
+  access: ("Clear" | "Shared" | "Blocked")[];
+}
 export interface Design {
+  walls: WallRun[];
+  apertures: Site[][];
   palette: Record<string, string>;
   blocks: Block[];
   zones: Position[];
@@ -41,11 +49,13 @@ export interface Layer {
   count?: number | null;
   beside?: boolean;
   seed: number;
+  frozen_seed?: number;
   amount: number;
   locked: boolean;
 }
 
 export interface Plan {
+  seed?: number;
   yard?: Site[];
   framing?: {
     spread_footings?: boolean;
@@ -109,7 +119,7 @@ export function initialPlan(): Plan {
       details: layer(10),
     },
     windows: 3,
-    columns: false,
+    columns: true,
     ports: [
       {
         ...defaultProfile.entrance,
@@ -121,7 +131,7 @@ export function initialPlan(): Plan {
       },
     ],
     complexity: 2,
-    palette_seed: 0,
+    seed: 0,
     palette: {},
     edits: [],
   };

@@ -16,7 +16,8 @@ try {
       const request = response.request();
       const expectedRejection =
         request.url().endsWith("/api/design") &&
-        request.postDataJSON()?.plan?.clearance === 385;
+        (request.postDataJSON()?.plan?.clearance === 385 ||
+          request.postDataJSON()?.plan?.ports?.some((p) => p.at?.[0] === 1000));
       if (!expectedRejection) errors.push(response.url());
     }
   });
@@ -138,16 +139,13 @@ try {
   };
 
   await page.locator("#roof > summary").click();
-  const roofSeed = page.locator("#roof").getByLabel("Seed", { exact: true });
+  const roofSeed = page.getByLabel("Global seed", { exact: true });
   await roofSeed.fill("12332");
   const seededRequest = page.waitForRequest((request) =>
     request.url().endsWith("/api/design"),
   );
   await roofSeed.press("Enter");
-  assert.equal(
-    (await seededRequest).postDataJSON().plan.layers.roof.seed,
-    12332,
-  );
+  assert.equal((await seededRequest).postDataJSON().plan.seed, 12332);
   await settle();
 
   await page.locator("#floor > summary").click();
@@ -244,15 +242,7 @@ try {
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(invalid)),
   });
-  const withExclusion = await (await exclusionResult).json();
-  assert(
-    withExclusion.warnings.some((warning) => warning.includes("wall cell")),
-  );
-  assert(
-    !withExclusion.blocks.some(
-      ({ pos: [x, , z] }) => x === left - 1 && z === edgeZ,
-    ),
-  );
+  assert(!(await exclusionResult).ok());
   await page.waitForFunction(() =>
     document
       .querySelector("#notice")

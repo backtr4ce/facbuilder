@@ -7,7 +7,7 @@ import {
   row,
   toggle,
 } from "./controls";
-import type { Editor } from "./editor";
+import { applySeed, type Editor } from "./editor";
 import type { Block, Plan } from "./model";
 
 import { profiles } from "./model";
@@ -45,13 +45,24 @@ function seedField(seed: number, apply: (seed: number) => void) {
     }
   };
 
-  return row(field("Seed", input), action("Apply seed", commit));
+  const controls = row(
+    field("Global seed", input),
+    action("Apply seed", commit),
+    action("Random", () =>
+      apply(crypto.getRandomValues(new Uint32Array(1))[0]),
+    ),
+  );
+  controls.classList.add("seed-controls");
+  return controls;
 }
 
 export function settings(editor: Editor, update: Update, preview?: Block[]) {
   const plan = editor.plan;
   const basic = element("settings");
   basic.replaceChildren(
+    seedField(plan.seed ?? 0, (seed) =>
+      update((draft) => applySeed(draft, seed)),
+    ),
     choice("Profile", Object.keys(profiles), plan.profile.name, (value) => {
       update((draft) => {
         draft.profile = structuredClone(profiles[value]);
@@ -123,17 +134,6 @@ export function settings(editor: Editor, update: Update, preview?: Block[]) {
           draft.layers[key].amount = value;
         });
       }),
-      seedField(layer.seed, (seed) => {
-        if (seed === layer.seed) return;
-        update((draft) => {
-          draft.layers[key].seed = seed;
-        });
-      }),
-      action("Regenerate", () => {
-        update((draft) => {
-          draft.layers[key].seed = layer.seed === maxSeed ? 0 : layer.seed + 1;
-        });
-      }),
     );
     if (key === "details") {
       fields.append(
@@ -192,6 +192,19 @@ export function settings(editor: Editor, update: Update, preview?: Block[]) {
       );
     }
     if (key === "supports") {
+      const status = document.createElement("p");
+      const columns = preview?.filter(
+        (block) => block.layer === "supports" && block.pos[1] === 1,
+      ).length;
+      status.textContent =
+        layer.enabled && columns !== undefined
+          ? columns
+            ? `${columns} floor columns`
+            : plan.columns
+              ? "No columns needed at this span. Set 0 for automatic columns."
+              : "Roof bracing only. Allow columns to reach the floor."
+          : "Automatic spans tighten in tall halls.";
+      fields.append(status);
       fields.append(
         choice(
           "Support material",
@@ -225,7 +238,7 @@ export function settings(editor: Editor, update: Update, preview?: Block[]) {
             (draft.framing ??= {}).depth = depth;
           }),
         ),
-        integer("Max span (0 unlimited)", plan.framing?.span ?? 0, 0, (span) =>
+        integer("Max span (0 auto)", plan.framing?.span ?? 0, 0, (span) =>
           update((draft) => {
             (draft.framing ??= {}).span = span;
           }),
@@ -239,7 +252,6 @@ export function settings(editor: Editor, update: Update, preview?: Block[]) {
               framing.spread_footings = enabled;
               if (enabled) {
                 draft.columns = true;
-                framing.span ||= draft.profile.bay_width;
               }
             });
           },
@@ -256,6 +268,8 @@ export function settings(editor: Editor, update: Update, preview?: Block[]) {
     const lock = toggle("Lock blocks and settings", layer.locked, (value) => {
       update((draft) => {
         draft.layers[key].locked = value;
+        if (value) draft.layers[key].frozen_seed = draft.seed ?? 0;
+        else delete draft.layers[key].frozen_seed;
         draft.locked_blocks ??= {};
         if (value && preview) {
           draft.locked_blocks[key] = preview.filter(
