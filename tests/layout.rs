@@ -539,3 +539,26 @@ fn required_rooftop_stacks_need_a_roof() {
     plan.layers.get_mut("details").unwrap().count = None;
     plan.validate().unwrap();
 }
+
+#[test]
+fn refinery_stacks_share_a_line_and_have_recessed_masonry() {
+    let catalogue = serde_json::from_str(include_str!("../public/catalogue.json")).unwrap();
+    let mut plan = workshop();
+    plan.cells = (0..30)
+        .flat_map(|x| (0..15).map(move |z| (x, z, 1)))
+        .collect();
+    plan.profile = Profile::builtin(Some("Refinery")).unwrap();
+    plan.layers.get_mut("details").unwrap().amount = 10;
+    let design = facbuilder::generate(&plan, &catalogue).unwrap();
+    let details: Vec<_> = design
+        .blocks
+        .iter()
+        .filter(|b| b.layer == "details")
+        .collect();
+    let crown = details.iter().map(|b| b.pos[1]).max().unwrap();
+    let caps: Vec<_> = details.iter().filter(|b| b.pos[1] == crown).collect();
+    assert_eq!(caps.len(), 24);
+    let rows: BTreeSet<_> = caps.iter().map(|b| b.pos[2]).collect();
+    assert_eq!(rows.len(), 3);
+    assert!(details.iter().any(|b| b.properties.contains_key("facing")));
+}

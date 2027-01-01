@@ -133,7 +133,7 @@ impl Construction<'_> {
         let preferred = self.plan.profile.spec.window_width;
         let settings = self.plan.layer("openings");
         let variation = settings.sample(Decision::OpeningWidth, front.zone, -1..=1);
-        let style = settings.sample(Decision::WindowStyle, front.zone, 0..=5);
+        let style = settings.sample(Decision::WindowStyle, front.zone, 0..=8);
         let desired = match style {
             0 => 1,
             1 | 2 => panel.len(),
@@ -144,7 +144,19 @@ impl Construction<'_> {
         let offset = (panel.len() - width) / 2;
         let window = &panel[offset..offset + width];
 
-        if style == 1 && width >= 3 {
+        if style == 6 && width >= 3 {
+            for site in window.iter().step_by(2) {
+                self.window(front, std::slice::from_ref(site), sill, height);
+            }
+        } else if style == 7 && height >= 3 {
+            self.window(front, window, sill, height - 2);
+            self.window(front, window, sill + height - 1, 1);
+        } else if style == 8 && width >= 3 && height >= 2 {
+            for (index, site) in window.iter().enumerate() {
+                let inset = i32::from(index == 0 || index + 1 == width);
+                self.window(front, std::slice::from_ref(site), sill, height - inset);
+            }
+        } else if style == 1 && width >= 3 {
             let mullion = width / 2;
             self.window(front, &window[..mullion], sill, height);
             self.window(front, &window[mullion + 1..], sill, height);

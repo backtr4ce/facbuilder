@@ -17,6 +17,8 @@ pub struct Catalogue {
 
 #[derive(Deserialize)]
 struct Item {
+    #[serde(default)]
+    oklab: [f32; 3],
     shape: String,
     state: BlockState,
 }
@@ -185,6 +187,13 @@ impl<'a> Construction<'a> {
             .collect()
     }
 
+    pub(crate) fn can_project(&self, site: Site, level: i32) -> bool {
+        let position = [site.0, level, site.1];
+        self.permitted(site)
+            && !self.blocks.contains_key(&position)
+            && !self.clear_approaches.contains(&position)
+    }
+
     pub fn exterior(&self, site: Site) -> bool {
         !self.layout.inside.contains_key(&site)
             && !self.layout.skin.contains_key(&site)
@@ -205,15 +214,35 @@ impl<'a> Construction<'a> {
         self.blocks.insert(pos, block);
     }
 
-    pub(crate) fn masonry_course(&mut self, site: Site, height: i32, accent: Option<&str>) {
+    /// Limit shading to nearby masonry tones with similar chroma.
+    pub(crate) fn brick_shades(&self) -> [String; 2] {
+        let primary = &self.palette["brick"]["full"];
+        let [light, a, b] = self.catalogue.blocks[primary].oklab;
+        [false, true].map(|lighter| {
+            self.catalogue.roles["brick"]
+                .iter()
+                .filter(|name| self.permitted.contains(name.as_str()))
+                .filter_map(|name| {
+                    let [tone, x, y] = self.catalogue.blocks[name].oklab;
+                    let delta = tone - light;
+                    let chroma = (x - a).hypot(y - b);
+                    (lighter == (delta > 0.)
+                        && (0.015..=0.14).contains(&delta.abs())
+                        && chroma < 0.055)
+                        .then_some(((delta.abs() - 0.07).abs() + chroma, name))
+                })
+                .min_by(|a, b| a.0.total_cmp(&b.0))
+                .map_or(primary, |(_, name)| name)
+                .clone()
+        })
+    }
+
+    pub(crate) fn masonry_course(&mut self, site: Site, height: i32, accent: Option<&String>) {
         self.place("shell", site, height, "brick", Shape::Full);
-        let Some(accent) = accent else {
-            return;
-        };
-        if self.permitted.contains(accent)
+        if let Some(id) = accent
             && let Some(block) = self.blocks.get_mut(&[site.0, height, site.1])
         {
-            block.id = accent.to_owned();
+            id.clone_into(&mut block.id);
         }
     }
 

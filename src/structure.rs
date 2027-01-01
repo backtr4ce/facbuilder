@@ -131,12 +131,16 @@ impl Construction<'_> {
             }
 
             let highest = footprint.iter().map(|(_, base)| *base).max().unwrap();
-            let variation = details.sample(Decision::StackCrown, placed, 0..=3);
+            let variation = details.sample(Decision::StackCrown, 0, 0..=3);
             let height = if details.beside {
                 self.plan.clearance + 3
             } else {
                 highest
             };
+            let crown = height + details.amount.max(4) + variation;
+            if crown > 383 {
+                continue;
+            }
             if !details.beside {
                 // A full roof course under each flue supports the chimney and
                 // keeps the roof closed when the chimney layer is removed.
@@ -144,11 +148,7 @@ impl Construction<'_> {
                     self.place("roof", site, base - 1, "roof", Shape::Full);
                 }
             }
-            self.chimney(
-                center,
-                &footprint,
-                height + details.amount.max(4) + variation,
-            );
+            self.chimney(center, &footprint, crown);
             reserved.extend(square(center, radius + 2));
             placed += 1;
         }
@@ -195,8 +195,35 @@ impl Construction<'_> {
             sites.sort_by_cached_key(|&site| {
                 let zone = self.layout.inside.get(&site).copied().unwrap_or_default();
                 let draw = settings.sample(Decision::StackPosition, sites_key(site), 0..=i32::MAX);
-                (std::cmp::Reverse(zone == 1), draw)
+                let ridge_distance = self.layout.masses.get(&zone).map_or(0, |mass| {
+                    let (across, _, span) = mass.section(site);
+                    (across * 2 - span).abs()
+                });
+                (std::cmp::Reverse(zone == 1), ridge_distance, draw)
             });
+            // Prefer one line parallel to the ridge, on a regular bay grid.
+            // Keep every other candidate available for irregular plans.
+            if let Some(&anchor) = sites.first() {
+                let spacing = self.plan.profile.spec.bay_width.max(4);
+                let zone = self.layout.inside.get(&anchor);
+                let along_x = zone.map(|id| self.layout.masses[id].along_x);
+                sites.sort_by_key(|&site| {
+                    let dx = (site.0 - anchor.0).abs();
+                    let dz = (site.1 - anchor.1).abs();
+                    let aligned = match along_x {
+                        Some(true) => dz == 0,
+                        Some(false) => dx == 0,
+                        None => dx == 0 || dz == 0,
+                    };
+                    let distance = dx + dz;
+                    (
+                        self.layout.inside.get(&site) != zone,
+                        !aligned,
+                        distance % spacing != 0,
+                        distance,
+                    )
+                });
+            }
             sites
         };
         (order(full), order(compact))
@@ -210,11 +237,57 @@ impl Construction<'_> {
             }
 
             for level in base..crown {
-                let band = level == crown - 2 || level == base + 1;
-                let role = if band { "iron" } else { "brick" };
-                self.place("details", site, level, role, Shape::Full);
+                let corner = site.0 != center.0 && site.1 != center.1;
+                let role = if level <= base + 1 {
+                    "base"
+                } else if level == crown - 2 {
+                    "iron"
+                } else if corner && level < crown - 2 {
+                    "trim"
+                } else {
+                    "brick"
+                };
+                let reveal = footprint.len() > 1
+                    && !corner
+                    && level > base + 1
+                    && level < crown - 2
+                    && (level == base + 2 || level == crown - 3);
+                if reveal {
+                    let facing = (center.0 - site.0, center.1 - site.1);
+                    self.place(
+                        "details",
+                        site,
+                        level,
+                        "trim",
+                        Shape::Stair {
+                            facing,
+                            inverted: level == crown - 3,
+                        },
+                    );
+                } else {
+                    self.place("details", site, level, role, Shape::Full);
+                }
             }
             self.place("details", site, crown, "trim", Shape::Slab { upper: false });
+        }
+        // The projecting lip may meet another stack or a taller adjoining hall.
+        if footprint.len() > 1 {
+            for direction in DIRECTIONS {
+                let ledge = step(center, direction, 2);
+                let tangent = (-direction.1, direction.0);
+                let course = [-1, 0, 1].map(|offset| step(ledge, tangent, offset));
+                if course.iter().all(|&site| self.can_project(site, crown - 1)) {
+                    for site in course {
+                        self.place(
+                            "details",
+                            site,
+                            crown - 1,
+                            "trim",
+                            Shape::Slab { upper: true },
+                        );
+                    }
+                }
+            }
         }
     }
 }

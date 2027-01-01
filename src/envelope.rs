@@ -18,6 +18,7 @@ impl Construction<'_> {
         let pier_material = profile.pier.as_str();
         let cornice = profile.cornice.as_str();
 
+        let shades = self.brick_shades();
         for (&site, zone) in &self.layout.skin {
             let mass = &self.layout.masses[zone];
             for height in 0..mass.eave {
@@ -28,6 +29,7 @@ impl Construction<'_> {
                 } else {
                     let accent = if self.plan.complexity > 0 {
                         brick_accent(site, height, courses, mass.eave, brickwork)
+                            .map(|lighter| &shades[usize::from(lighter)])
                     } else {
                         None
                     };
@@ -175,13 +177,15 @@ impl Construction<'_> {
                 self.place("roof", site, height, material, Shape::Full);
             }
 
-            self.place(
-                "roof",
-                site,
-                top,
-                "roof",
-                roof_shape(self.layout, mass, site),
-            );
+            let shape = roof_shape(self.layout, mass, site);
+            let ridge = across * 2 == span && matches!(mass.roof, Roof::Gable | Roof::Gambrel);
+            let rib = light_strip && along.rem_euclid(frame_spacing) == 0;
+            let surface = if self.plan.complexity >= 2 && (ridge || rib) {
+                "trim"
+            } else {
+                "roof"
+            };
+            self.place("roof", site, top, surface, shape);
             if gable && mass.roof == Roof::Flat {
                 self.place("roof", site, top + 1, "trim", Shape::Slab { upper: false });
             }
@@ -226,26 +230,26 @@ fn roof_shape(layout: &crate::layout::Layout, mass: &Mass, site: Site) -> Shape 
     }
 }
 
-fn brick_accent(
-    site: Site,
-    height: i32,
-    plinth: i32,
-    eave: i32,
-    pattern: i32,
-) -> Option<&'static str> {
+fn brick_accent(site: Site, height: i32, plinth: i32, eave: i32, pattern: i32) -> Option<bool> {
     let lower = height - plinth;
     let upper = eave - height;
     // Stagger the transition courses like a running bond.
     let stagger = (site.0 * 3 + site.1 * 3 + height).rem_euclid(4);
     match pattern {
         0 if lower < 2 || (lower == 2 && stagger < 3) || (lower == 3 && stagger == 0) => {
-            Some("createdeco:umber_bricks")
+            Some(false)
         }
-        1 if upper <= 3 || (upper == 4 && stagger < 2) => Some("createdeco:short_red_bricks"),
-        2 if lower < 2 => Some("createdeco:umber_bricks"),
-        2 if upper <= 3 => Some("createdeco:scarlet_bricks"),
-        3 if height == eave / 2 => Some("createdeco:umber_bricks"),
-        4 if lower == 0 || upper == 2 => Some("createdeco:short_red_bricks"),
+        1 if upper <= 3 || (upper == 4 && stagger < 2) => Some(true),
+        2 if lower < 2 => Some(false),
+        2 if upper <= 3 => Some(true),
+        3 if height == eave / 2 => Some(false),
+        4 if lower == 0 || upper == 2 => Some(true),
+        _ if (site.0.div_euclid(4) + site.1.div_euclid(4) + height.div_euclid(3) + pattern)
+            .rem_euclid(7)
+            == 0 =>
+        {
+            Some(false)
+        }
         _ => None,
     }
 }
