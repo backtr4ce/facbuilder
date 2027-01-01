@@ -173,7 +173,7 @@ try {
   const detachedResponse = page.waitForResponse((response) =>
     response.url().endsWith("/api/design"),
   );
-  await page.locator("#details select").selectOption("Beside building");
+  await page.getByLabel("Chimney placement").selectOption("Beside building");
   const detached = await (await detachedResponse).json();
   await settle();
   assert.equal(

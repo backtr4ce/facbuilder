@@ -196,3 +196,56 @@ the alternative after successful rendering.
 Run `python -m unittest discover tests` and `node tests/alternatives.mjs` for
 the standalone catalogue and navigation checks. Generate local assets before
 `cargo test --locked` and the browser tests.
+
+## Frames and detached chimneys
+
+Under **Trusses**, enable supports and choose Auto, Beam, Warren or Pratt.
+Choose a timber, metal or masonry palette role, or follow the profile.
+Frame spacing controls the distance along the hall. Panel width controls
+the diagonal subdivisions across it. Chord depth is the vertical separation
+between the two horizontal members. Zero uses automatic sizing. A single
+beam needs zero depth.
+
+Max span measures the distance between bearings, including the wall cells
+on either side of each continuous cross section. Set it to zero for an
+unrestricted span. For a span limit of five and a bearing distance of
+twelve, enable **Allow columns inside** to get two intermediate columns
+and three four-block spans. A disallowed column or insufficient space
+above the clearance can prevent generation. The editor keeps the last
+accepted settings and shows the conflict.
+
+The planner covers continuous rows with frame lines using the earliest
+ending interval first. It splits cross sections at gaps and distributes
+the minimum number of intermediate bearings evenly. Auto can omit low
+sections without room above clearance. Explicit frame types require room
+for the requested members. These rules lay out Minecraft blocks. They do
+not model loads, material strengths or structural safety.
+
+Use **Draw plan → Exterior** to mark detached chimney land in blue. This
+does not add usable floor or expand the wall allowance. Enclosed courtyards,
+interior cells, walls, exclusions and occupied ground are unavailable.
+Erase the blue cells or choose **Use automatic exterior** to restore the
+automatic band. New plans use five blocks measured from the interior.
+Older projects inherit wall allowance until an exterior depth is set.
+
+Under **Chimneys**, choose **Beside building**. Compact shafts occupy 1 × 1,
+wide shafts require a clear 3 × 3, and Auto can use either. The gap counts
+empty blocks between shaft bodies. A selected compass side restricts the
+yard beyond that outer wall. North is negative Z and east is positive X.
+Placement retries from different directions when the first layout fails.
+A placement error describes what the generator could fit, without proving
+every other arrangement impossible.
+
+For MCP sessions, use a configuration operation like this one and enable
+the corresponding layers in the same batch. The optional `yard` field is
+an array of [x,z] cells. An empty array restores automatic placement.
+
+```json
+[
+  {"op":"configure","columns":true,
+   "framing":{"style":"Warren","spacing":6,"depth":2,"span":8},
+   "stacks":{"size":"Wide","side":"East","gap":2,"yard_depth":6}},
+  {"op":"layer","name":"supports","enabled":true,"amount":4},
+  {"op":"layer","name":"details","enabled":true,"count":2,"beside":true}
+]
+```

@@ -90,7 +90,15 @@ export class Drawing {
   }
 
   private tools() {
-    const modes = ["Interior", "Erase", "Exclude", "Zone", "Connection", "Pan"];
+    const modes = [
+      "Interior",
+      "Exterior",
+      "Erase",
+      "Exclude",
+      "Zone",
+      "Connection",
+      "Pan",
+    ];
     const toolbar = element("tools");
     toolbar.replaceChildren();
     for (const mode of modes) {
@@ -180,6 +188,15 @@ export class Drawing {
       });
     }
 
+    if (this.tool === "Exterior") {
+      options.append(
+        action("Use automatic exterior", () =>
+          this.update((draft) => {
+            draft.yard = [];
+          }),
+        ),
+      );
+    }
     if (this.tool === "Interior") {
       options.append(
         row(
@@ -188,6 +205,7 @@ export class Drawing {
               draft.cells = [];
               draft.ports = [];
               draft.excluded = [];
+              draft.yard = [];
               draft.edits = [];
               draft.zones = {};
             });
@@ -198,10 +216,12 @@ export class Drawing {
     const instructions: Record<string, string> = {
       Interior:
         "Drag to add a rectangle of usable floor space. Combine rectangles for irregular halls.",
+      Exterior:
+        "Drag to mark land for detached chimneys. Blue cells replace the automatic exterior. Leave room for walls and an unobstructed shaft.",
       Exclude:
         "Red cells stay clear. An outline marks an open edge where the wall would go.",
       Erase:
-        "Drag over cells to remove them from the interior or exclusion map.",
+        "Drag over cells to remove them from the interior, exterior or exclusion map.",
       Zone: "Drag across existing cells to assign a zone. Use the same number to merge areas.",
       Connection:
         "Click a wall cell just outside the interior to center the opening, or use Auto place.",
@@ -256,6 +276,9 @@ export class Drawing {
       const cells = new Map(
         source.map((entry) => [entry.slice(0, 2).join(), entry]),
       );
+      const yard = new Map(
+        (draft.yard ?? []).map((site) => [site.join(), site]),
+      );
       const excluded = new Map(
         draft.excluded.map((site) => [site.join(), site]),
       );
@@ -274,6 +297,11 @@ export class Drawing {
             if (cells.has(key)) cells.set(key, [x, z, this.zone]);
             continue;
           }
+          if (this.tool === "Exterior") {
+            if (!cells.has(key) && !excluded.has(key)) yard.set(key, [x, z]);
+            continue;
+          }
+          yard.delete(key);
           cells.delete(key);
           excluded.delete(key);
           if (this.tool === "Interior") cells.set(key, [x, z, 0]);
@@ -282,6 +310,7 @@ export class Drawing {
       }
       draft.cells = [...cells.values()];
       draft.excluded = [...excluded.values()];
+      draft.yard = [...yard.values()];
     });
   }
 
@@ -293,7 +322,7 @@ export class Drawing {
   }
 
   fit() {
-    const cells = this.plan().cells;
+    const cells = [...this.plan().cells, ...(this.plan().yard ?? [])];
     if (!cells.length) return;
     let left = Infinity;
     let right = -Infinity;
@@ -326,6 +355,8 @@ export class Drawing {
     context.scale(scale, scale);
 
     const cells = this.resolved.length ? this.resolved : this.plan().cells;
+    context.fillStyle = "#86bcdf";
+    for (const [x, z] of this.plan().yard ?? []) context.fillRect(x, z, 1, 1);
     context.fillStyle = "#657774";
     for (const [x, z] of cells) context.fillRect(x - 1, z - 1, 3, 3);
     for (const [x, z, zone] of cells) {

@@ -16,7 +16,7 @@ const options: Record<string, [string, string, number]> = {
   roof: ["Roof", "Run per rise", 1],
   openings: ["Openings", "Window coverage (%)", 0],
   foundation: ["Foundation", "Stone courses", 1],
-  supports: ["Trusses", "Brace spacing", 2],
+  supports: ["Trusses", "Max panel width", 2],
   floor: ["Floor", "Joint spacing", 2],
   partitions: ["High partitions", "Drop", 1],
   details: ["Chimneys", "Stack height", 4],
@@ -137,6 +137,38 @@ export function settings(editor: Editor, update: Update, preview?: Block[]) {
     );
     if (key === "details") {
       fields.append(
+        choice(
+          "Exterior side",
+          ["Auto", "North", "East", "South", "West"],
+          plan.stacks?.side ?? "Auto",
+          (side) =>
+            update((draft) => {
+              (draft.stacks ??= {}).side = side;
+            }),
+        ),
+        choice(
+          "Shaft size",
+          ["Auto", "Compact", "Wide"],
+          plan.stacks?.size ?? "Auto",
+          (size) =>
+            update((draft) => {
+              (draft.stacks ??= {}).size = size;
+            }),
+        ),
+        integer("Min gap between shafts", plan.stacks?.gap || 1, 1, (gap) =>
+          update((draft) => {
+            (draft.stacks ??= {}).gap = gap;
+          }),
+        ),
+        integer(
+          "Exterior depth (0 uses wall allowance)",
+          plan.stacks?.yard_depth ?? 0,
+          0,
+          (depth) =>
+            update((draft) => {
+              (draft.stacks ??= {}).yard_depth = depth;
+            }),
+        ),
         integer(
           "Chimney count (0 uses profile)",
           layer.count ?? 0,
@@ -161,6 +193,43 @@ export function settings(editor: Editor, update: Update, preview?: Block[]) {
     }
     if (key === "supports") {
       fields.append(
+        choice(
+          "Support material",
+          ["Auto", "Timber", "Metal", "Masonry"],
+          plan.framing?.material ?? "Auto",
+          (material) =>
+            update((draft) => {
+              (draft.framing ??= {}).material = material;
+            }),
+        ),
+        choice(
+          "Frame type",
+          ["Auto", "Beam", "Warren", "Pratt"],
+          plan.framing?.style ?? "Auto",
+          (style) =>
+            update((draft) => {
+              (draft.framing ??= {}).style = style;
+            }),
+        ),
+        integer(
+          "Max frame spacing (0 uses bays)",
+          plan.framing?.spacing ?? 0,
+          0,
+          (spacing) =>
+            update((draft) => {
+              (draft.framing ??= {}).spacing = spacing;
+            }),
+        ),
+        integer("Chord depth (0 auto)", plan.framing?.depth ?? 0, 0, (depth) =>
+          update((draft) => {
+            (draft.framing ??= {}).depth = depth;
+          }),
+        ),
+        integer("Max span (0 unlimited)", plan.framing?.span ?? 0, 0, (span) =>
+          update((draft) => {
+            (draft.framing ??= {}).span = span;
+          }),
+        ),
         toggle("Allow columns inside", plan.columns, (enabled) => {
           update((draft) => {
             draft.columns = enabled;

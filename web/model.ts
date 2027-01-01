@@ -40,6 +40,15 @@ export interface Layer {
 }
 
 export interface Plan {
+  yard?: Site[];
+  framing?: {
+    material?: string;
+    style?: string;
+    spacing?: number;
+    span?: number;
+    depth?: number;
+  };
+  stacks?: { side?: string; size?: string; gap?: number; yard_depth?: number };
   cells: Position[];
   excluded: Site[];
   zones: Record<number, { height: number; roof: string }>;
@@ -74,6 +83,8 @@ export function initialPlan(): Plan {
   return {
     cells,
     excluded: [],
+    yard: [],
+    stacks: { yard_depth: 5 },
     zones: {},
     profile: structuredClone(defaultProfile),
     clearance: 8,

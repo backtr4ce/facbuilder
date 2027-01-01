@@ -117,6 +117,15 @@ footer {
   color: white;
 }
 
+#notice:not(:empty) {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #fff4e8;
+  border-left: 3px solid var(--accent);
+  padding: 8px;
+}
+
 #notice {
   color: var(--accent);
   overflow-wrap: anywhere;
