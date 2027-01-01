@@ -85,7 +85,7 @@ impl Footprint {
             if first > last
                 || [z, first, last]
                     .iter()
-                    .any(|value| value.unsigned_abs() > 30_000_000)
+                    .any(|value| value.unsigned_abs() > facbuilder::plan::WORLD_LIMIT)
             {
                 return Err(format!("Invalid footprint row at Z {z}"));
             }
@@ -124,7 +124,7 @@ impl Footprint {
         Ok(Plan {
             framing: Default::default(),
             stacks: facbuilder::plan::Stacks {
-                yard_depth: 5,
+                yard_depth: 7,
                 ..Default::default()
             },
             yard: Default::default(),
@@ -153,6 +153,7 @@ impl Footprint {
                 .collect(),
             zones: BTreeMap::new(),
             complexity: 2,
+            palette_seed: Some(0),
             palette: BTreeMap::new(),
             edits: Vec::new(),
             permitted: None,

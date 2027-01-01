@@ -3,6 +3,20 @@ use crate::plan::{DIRECTIONS, Shaft, Site, step};
 use crate::variation::Decision;
 use std::collections::BTreeSet;
 
+const PARTITION_SPACING: std::ops::RangeInclusive<i32> = 3..=7;
+
+const MIN_STACK_HEIGHT: i32 = 4;
+const CROWN_VARIATION: std::ops::RangeInclusive<i32> = 0..=3;
+const WIDE_RADIUS: i32 = 1;
+
+fn lip(center: Site) -> impl Iterator<Item = Site> {
+    DIRECTIONS.into_iter().flat_map(move |direction| {
+        let ledge = step(center, direction, WIDE_RADIUS + 1);
+        let tangent = (-direction.1, direction.0);
+        (-WIDE_RADIUS..=WIDE_RADIUS).map(move |offset| step(ledge, tangent, offset))
+    })
+}
+
 impl Construction<'_> {
     pub fn interior(&mut self) {
         let floor = self.plan.layer("floor");
@@ -31,7 +45,7 @@ impl Construction<'_> {
                 });
                 if boundary {
                     let bottom = (mass.eave - divider.amount).max(self.plan.clearance);
-                    let spacing = divider.sample(Decision::Partition, *zone, 3..=7);
+                    let spacing = divider.sample(Decision::Partition, *zone, PARTITION_SPACING);
                     let mullion = (across + along).rem_euclid(spacing) == 0;
                     let role = if mullion { "iron" } else { "glass" };
                     for height in bottom..mass.eave {
@@ -55,6 +69,10 @@ impl Construction<'_> {
         }
 
         let (mut sites, mut compact_sites) = self.chimney_candidates(details.beside);
+        // Prefer a complete projecting course, retaining flush caps for tight yards.
+        if details.beside {
+            sites.sort_by_key(|&center| !lip(center).all(|p| self.layout.yard.contains(&p)));
+        }
         match self.plan.stacks.size {
             Shaft::Wide => compact_sites.clear(),
             Shaft::Compact => sites.clear(),
@@ -83,7 +101,7 @@ impl Construction<'_> {
         let gap = self.plan.stacks.gap.max(1);
         let candidates = sites
             .into_iter()
-            .map(|site| (site, 1))
+            .map(|site| (site, WIDE_RADIUS))
             .chain(compact_sites.into_iter().map(|site| (site, 0)));
         for (center, radius) in candidates {
             if selected.len() == count {
@@ -107,14 +125,14 @@ impl Construction<'_> {
             }
 
             let highest = footprint.iter().map(|(_, base)| *base).max().unwrap();
-            let variation = details.sample(Decision::StackCrown, 0, 0..=3);
+            let variation = details.sample(Decision::StackCrown, 0, CROWN_VARIATION);
             let height = if details.beside {
                 self.plan.clearance + 3
             } else {
                 highest
             };
-            let crown = height + details.amount.max(4) + variation;
-            if crown > 383 {
+            let crown = height + details.amount.max(MIN_STACK_HEIGHT) + variation;
+            if crown >= crate::plan::BUILD_HEIGHT {
                 continue;
             }
             let candidate = StackSite {
@@ -194,7 +212,7 @@ impl Construction<'_> {
                 compact
                     .iter()
                     .copied()
-                    .filter(|&p| square(p, 1).all(|site| compact.contains(&site))),
+                    .filter(|&p| square(p, WIDE_RADIUS).all(|site| compact.contains(&site))),
             );
         } else if self.plan.layer("roof").enabled {
             full.extend(self.layout.inside.keys().copied());
@@ -294,23 +312,16 @@ impl Construction<'_> {
             }
             self.place("details", site, crown, "trim", Shape::Slab { upper: false });
         }
-        // The projecting lip may meet another stack or a taller adjoining hall.
-        if footprint.len() > 1 {
-            for direction in DIRECTIONS {
-                let ledge = step(center, direction, 2);
-                let tangent = (-direction.1, direction.0);
-                let course = [-1, 0, 1].map(|offset| step(ledge, tangent, offset));
-                if course.iter().all(|&site| self.can_project(site, crown - 1)) {
-                    for site in course {
-                        self.place(
-                            "details",
-                            site,
-                            crown - 1,
-                            "trim",
-                            Shape::Slab { upper: true },
-                        );
-                    }
-                }
+        // Never emit a three-sided lip when a wall or a boundary blocks one side.
+        if footprint.len() > 1 && lip(center).all(|site| self.can_project(site, crown - 1)) {
+            for site in lip(center) {
+                self.place(
+                    "details",
+                    site,
+                    crown - 1,
+                    "trim",
+                    Shape::Slab { upper: true },
+                );
             }
         }
     }

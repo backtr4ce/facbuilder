@@ -95,8 +95,8 @@ pub fn exterior(plan: &Plan) -> Result<BTreeSet<Site>, String> {
             Side::East => x > east,
             Side::West => x < west,
         };
-        side && x.unsigned_abs() <= 30_000_000
-            && z.unsigned_abs() <= 30_000_000
+        side && x.unsigned_abs() <= crate::plan::WORLD_LIMIT
+            && z.unsigned_abs() <= crate::plan::WORLD_LIMIT
             && !plan.excluded.contains(&(x, z))
             && outside.get(&z).is_none_or(|row| {
                 row.range(..=x)

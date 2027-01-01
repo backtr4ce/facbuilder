@@ -2,6 +2,10 @@ use glam::IVec2;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub const BUILD_HEIGHT: i32 = 384;
+pub const WORLD_LIMIT: u32 = 30_000_000;
+const MAX_YARD_DISTANCE: i32 = 64;
+
 pub type Site = (i32, i32);
 pub const DIRECTIONS: [Site; 4] = [(0, -1), (1, 0), (0, 1), (-1, 0)];
 
@@ -142,6 +146,7 @@ pub enum Truss {
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Framing {
+    pub spread_footings: bool,
     pub style: Truss,
     pub material: FrameMaterial,
     /// Zero uses the profile bay width.
@@ -227,6 +232,8 @@ pub struct Plan {
     pub columns: bool,
     pub ports: Vec<Portal>,
     pub complexity: u8,
+    #[serde(default)]
+    pub palette_seed: Option<u32>,
     pub palette: BTreeMap<String, String>,
     pub edits: Vec<crate::Block>,
     #[serde(default)]
@@ -256,24 +263,32 @@ pub enum ConstraintError {
 impl Plan {
     pub fn preflight(&self) -> Result<(), ConstraintError> {
         let spec = self.profile.spec();
-        if !(0..=384).contains(&self.framing.spacing)
-            || !(0..=384).contains(&self.framing.depth)
-            || !(0..=384).contains(&self.framing.span)
+        if !(0..=BUILD_HEIGHT).contains(&self.framing.spacing)
+            || !(0..=BUILD_HEIGHT).contains(&self.framing.depth)
+            || !(0..=BUILD_HEIGHT).contains(&self.framing.span)
             || self.framing.span == 1
         {
             return Err(ConstraintError::Settings(
                 "Frame spacing and depth must be 0–384. Use 0 or 2–384 for the clear span.",
             ));
         }
-        if !(0..=64).contains(&self.stacks.yard_depth)
-            || !(0..=64).contains(&self.stacks.gap)
+        if !(0..=MAX_YARD_DISTANCE).contains(&self.stacks.yard_depth)
+            || !(0..=MAX_YARD_DISTANCE).contains(&self.stacks.gap)
             || self
                 .yard
                 .iter()
-                .any(|&(x, z)| x.unsigned_abs() > 30_000_000 || z.unsigned_abs() > 30_000_000)
+                .any(|&(x, z)| x.unsigned_abs() > WORLD_LIMIT || z.unsigned_abs() > WORLD_LIMIT)
         {
             return Err(ConstraintError::Settings(
                 "Use a chimney gap and exterior depth of 0–64 within world coordinates.",
+            ));
+        }
+        if self.layers.get("supports").is_some_and(|s| s.enabled)
+            && self.framing.spread_footings
+            && (!self.columns || self.framing.span == 0)
+        {
+            return Err(ConstraintError::Settings(
+                "Spread footings need interior columns and a maximum span above zero.",
             ));
         }
         if self.layers.get("supports").is_some_and(|s| s.enabled)
@@ -286,9 +301,9 @@ impl Plan {
         }
         if spec.version != 1
             || self.profile.name.trim().is_empty()
-            || !(2..=384).contains(&spec.bay_width)
-            || !(0..=384).contains(&spec.extra_courses)
-            || !(1..=384).contains(&spec.window_width)
+            || !(2..=BUILD_HEIGHT).contains(&spec.bay_width)
+            || !(0..=BUILD_HEIGHT).contains(&spec.extra_courses)
+            || !(1..=BUILD_HEIGHT).contains(&spec.window_width)
             || spec.roofs.contains(&Roof::Auto)
             || !matches!(
                 spec.pier.as_str(),
@@ -361,7 +376,7 @@ impl Plan {
             || self
                 .cells
                 .iter()
-                .any(|(x, z, _)| x.unsigned_abs() > 30_000_000 || z.unsigned_abs() > 30_000_000)
+                .any(|(x, z, _)| x.unsigned_abs() > WORLD_LIMIT || z.unsigned_abs() > WORLD_LIMIT)
         {
             return Err("Check the clearance, allowance and world coordinates.".into());
         }
@@ -377,17 +392,22 @@ impl Plan {
         {
             return Err("The saved design contains an unknown locked layer.".into());
         }
-        if self.clearance > 384
-            || self.zones.values().any(|z| z.height > 384)
-            || self.layers.values().any(|l| l.amount.unsigned_abs() > 384)
+        if self.clearance > BUILD_HEIGHT
+            || self.zones.values().any(|z| z.height > BUILD_HEIGHT)
+            || self
+                .layers
+                .values()
+                .any(|l| l.amount.unsigned_abs() > BUILD_HEIGHT as u32)
         {
             return Err("Height or layer setting exceeds the Overworld build range.".into());
         }
-        if self
-            .ports
-            .iter()
-            .any(|p| p.width < 1 || p.height < 1 || p.sill < 0 || p.height > 384 || p.sill > 384)
-        {
+        if self.ports.iter().any(|p| {
+            p.width < 1
+                || p.height < 1
+                || p.sill < 0
+                || p.height > BUILD_HEIGHT
+                || p.sill > BUILD_HEIGHT
+        }) {
             return Err("Invalid connection dimensions.".into());
         }
         let mut names = BTreeSet::new();

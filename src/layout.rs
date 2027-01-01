@@ -5,6 +5,11 @@ use geo::{BoundingRect, MultiPoint, Point};
 use std::collections::{BTreeMap, BTreeSet};
 use symbios_shape::{Interpreter, Quat, Scope, Vec3, grammar::parse_statement};
 
+const MAIN_EAVE_EXTRA: std::ops::RangeInclusive<i32> = 0..=4;
+const WING_EAVE_EXTRA: std::ops::RangeInclusive<i32> = 0..=2;
+const RIDGE_WIDTH: std::ops::RangeInclusive<i32> = 2..=6;
+const BAY_ADJUSTMENT: std::ops::RangeInclusive<i32> = -1..=2;
+
 type ZoneMap = BTreeMap<Site, usize>;
 
 const MIN_SPAN_FOR_PITCHED_ROOF: i32 = 4;
@@ -187,11 +192,10 @@ fn derive_masses(
             } else {
                 [Roof::Flat, Roof::Shed, Roof::Gable, Roof::Gambrel]
             };
-            let choice = roof_settings.sample(Decision::RoofForm, id, 0..=3);
             roof = if roof_settings.seed == 0 {
                 styles[0]
             } else {
-                styles[choice as usize]
+                roof_settings.pick(Decision::RoofForm, id, styles)
             };
         }
 
@@ -200,9 +204,9 @@ fn derive_masses(
         }
 
         let extra = if id == main && !low_wings.contains(&id) {
-            profile.extra_courses + shell.sample(Decision::Eaves, id, 0..=4)
+            profile.extra_courses + shell.sample(Decision::Eaves, id, MAIN_EAVE_EXTRA)
         } else {
-            shell.sample(Decision::Eaves, id, 0..=2)
+            shell.sample(Decision::Eaves, id, WING_EAVE_EXTRA)
         };
         let mut eave = plan.clearance + extra;
         if let Some(z) = zone
@@ -223,8 +227,8 @@ fn derive_masses(
                 roof,
                 along_x: bounds.width() >= bounds.height(),
                 pitch: roof_settings.amount.max(1),
-                ridge_width: roof_settings.sample(Decision::RidgeWidth, id, 2..=6),
-                reverse: roof_settings.sample(Decision::RoofDirection, id, 0..=1) == 1,
+                ridge_width: roof_settings.sample(Decision::RidgeWidth, id, RIDGE_WIDTH),
+                reverse: roof_settings.pick(Decision::RoofDirection, id, [false, true]),
             },
         );
     }
@@ -284,7 +288,7 @@ fn exposed_fronts(plan: &Plan, inside: &ZoneMap, skin: &ZoneMap) -> Result<Vec<F
                 wall.push(p);
                 p = step(p, tangent, 1);
             }
-            let adjustment = shell.sample(Decision::BayWidth, zone, -1..=2);
+            let adjustment = shell.sample(Decision::BayWidth, zone, BAY_ADJUSTMENT);
             let rhythm = (base_width + adjustment).max(4);
             fronts.push(Front {
                 bays: bays(wall.len(), rhythm)?,

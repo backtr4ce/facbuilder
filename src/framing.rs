@@ -4,6 +4,16 @@ use crate::plan::{DIRECTIONS, FrameMaterial, Site, Truss, step};
 use crate::variation::Decision;
 use std::collections::{BTreeMap, BTreeSet};
 
+const SHALLOW_SPAN: usize = 6;
+const SPAN_TO_DEPTH: usize = 6;
+const MIN_TRUSS_DEPTH: i32 = 2;
+const FOOTING_RADIUS: i32 = 1;
+
+fn footing(center: Site) -> impl Iterator<Item = Site> {
+    (-FOOTING_RADIUS..=FOOTING_RADIUS)
+        .flat_map(move |x| (-FOOTING_RADIUS..=FOOTING_RADIUS).map(move |z| step(center, (x, z), 1)))
+}
+
 struct Run {
     sites: Vec<Site>,
     headroom: i32,
@@ -114,6 +124,13 @@ impl Construction<'_> {
                     widest = widest.max(width);
                     valid &= headroom >= required
                         && (self.plan.columns || config.span == 0 || width <= config.span);
+                    if config.spread_footings {
+                        let spans = (width as usize).div_ceil(config.span as usize);
+                        valid &= (1..spans).all(|bearing| {
+                            let center = sites[bearing * width as usize / spans - 1];
+                            footing(center).all(|p| self.layout.inside.get(&p) == Some(&zone))
+                        });
+                    }
                     runs.push(Run {
                         sites,
                         headroom,
@@ -125,11 +142,13 @@ impl Construction<'_> {
                 }
             }
             let eligible = candidates.keys().copied().collect();
-            let chosen=lines(&mut rows,spacing,&eligible).map_err(|reason|{
-                if config.span>0 && !self.plan.columns && widest>config.span {
-                    format!("Zone {zone}: {reason}. A bearing span of {widest} exceeds the {} block limit. Allow columns or increase the limit.",config.span)
-                }else{
-                    format!("Zone {zone}: {reason}. A frame requires {} courses above clearance. Raise the eaves, reduce depth or increase frame spacing.",required+1)
+            let chosen = lines(&mut rows, spacing, &eligible).map_err(|reason| {
+                if config.span > 0 && !self.plan.columns && widest > config.span {
+                    format!("Zone {zone}: {reason}. A bearing span of {widest} exceeds the {} block limit. Allow columns or increase the limit.", config.span)
+                } else if config.spread_footings {
+                    format!("Zone {zone}: {reason}. A frame with 3 × 3 footings cannot fit. Check headroom, span and distance to the wall.")
+                } else {
+                    format!("Zone {zone}: {reason}. A frame requires {} courses above clearance. Raise the eaves, reduce depth or increase frame spacing.", required + 1)
                 }
             })?;
             for along in chosen {
@@ -162,11 +181,14 @@ impl Construction<'_> {
             1
         };
         let style = match cfg.style {
-            Truss::Auto if cfg.depth == 0 && (run.headroom < 2 || width.div_ceil(spans) <= 6) => {
+            Truss::Auto
+                if cfg.depth == 0
+                    && (run.headroom < MIN_TRUSS_DEPTH
+                        || width.div_ceil(spans) <= SHALLOW_SPAN) =>
+            {
                 Truss::Beam
             }
-            Truss::Auto if layer.sample(Decision::Truss, zone, 0..=1) == 0 => Truss::Warren,
-            Truss::Auto => Truss::Pratt,
+            Truss::Auto => layer.pick(Decision::Truss, zone, [Truss::Warren, Truss::Pratt]),
             other => other,
         };
         let depth = if style == Truss::Beam {
@@ -174,7 +196,8 @@ impl Construction<'_> {
         } else if cfg.depth > 0 {
             cfg.depth
         } else {
-            run.headroom.min((width.div_ceil(spans * 6) as i32).max(2))
+            run.headroom
+                .min((width.div_ceil(spans * SPAN_TO_DEPTH) as i32).max(MIN_TRUSS_DEPTH))
         };
         // Seat the upper chord immediately below the lowest roof return.
         let tie = self.plan.clearance + run.headroom - depth;
@@ -187,6 +210,20 @@ impl Construction<'_> {
             let bearing = (x * spans).div_ceil(width);
             let post = bearing < spans && bearing * width / spans == x;
             if post {
+                if cfg.spread_footings {
+                    for pad in footing(site) {
+                        let facing = (site.0 - pad.0, site.1 - pad.1);
+                        let profile = match facing {
+                            (0, 0) => Shape::Full,
+                            (0, _) | (_, 0) => Shape::Stair {
+                                facing,
+                                inverted: false,
+                            },
+                            _ => Shape::Slab { upper: false },
+                        };
+                        self.place("supports", pad, 0, "trim", profile);
+                    }
+                }
                 for y in 0..tie {
                     self.place(
                         "supports",

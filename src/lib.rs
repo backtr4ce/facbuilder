@@ -37,6 +37,8 @@ pub struct Block {
 
 #[derive(Serialize, Deserialize)]
 pub struct Design {
+    #[serde(default)]
+    pub palette: BTreeMap<String, String>,
     pub blocks: Vec<Block>,
     pub zones: Vec<(i32, i32, usize)>,
     pub ports: Vec<plan::Portal>,
@@ -76,6 +78,7 @@ pub fn generate(plan: &plan::Plan, catalogue: &construction::Catalogue) -> Resul
         ));
     }
     let warnings = std::mem::take(&mut construction.warnings);
+    let palette = construction.resolved_palette();
     let blocks = construction.finish()?;
     let zones = layout
         .inside
@@ -84,6 +87,7 @@ pub fn generate(plan: &plan::Plan, catalogue: &construction::Catalogue) -> Resul
         .collect();
 
     Ok(Design {
+        palette,
         blocks,
         zones,
         ports,

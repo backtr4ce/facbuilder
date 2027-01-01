@@ -3,17 +3,49 @@ use crate::layout::Mass;
 use crate::plan::{DIRECTIONS, Roof, Site, step};
 use crate::variation::Decision;
 
+#[derive(Clone, Copy)]
+enum Bond {
+    DarkBase,
+    LightTop,
+    TwoTone,
+    MidBand,
+    Pinstripe,
+}
+#[derive(Clone, Copy)]
+enum Plinth {
+    Plain,
+    Capped,
+    Raised,
+    RoofLedge,
+}
+
 impl Construction<'_> {
     /// Continuous masonry closes the diagonal corners between facade runs.
     pub fn masonry(&mut self) {
         let foundation = self.plan.layer("foundation");
         let courses = foundation.amount.max(1);
-        let brickwork = self
-            .plan
-            .layer("shell")
-            .sample(Decision::BrickCourses, 0, 0..=4);
-        let plinth_style = foundation.sample(Decision::Plinth, 0, 0..=3);
-        let cornice_style = self.plan.layer("shell").sample(Decision::Cornice, 0, 0..=2);
+        let brickwork = self.plan.layer("shell").pick(
+            Decision::BrickCourses,
+            0,
+            [
+                Bond::DarkBase,
+                Bond::LightTop,
+                Bond::TwoTone,
+                Bond::MidBand,
+                Bond::Pinstripe,
+            ],
+        );
+        let plinth_style = foundation.pick(
+            Decision::Plinth,
+            0,
+            [
+                Plinth::Plain,
+                Plinth::Capped,
+                Plinth::Raised,
+                Plinth::RoofLedge,
+            ],
+        );
+
         let profile = self.plan.profile.spec();
         let pier_material = profile.pier.as_str();
         let cornice = profile.cornice.as_str();
@@ -23,7 +55,7 @@ impl Construction<'_> {
             let mass = &self.layout.masses[zone];
             for height in 0..mass.eave {
                 if foundation.enabled && height < courses {
-                    let cap = height == courses - 1 && plinth_style == 1;
+                    let cap = height == courses - 1 && matches!(plinth_style, Plinth::Capped);
                     let material = if cap { "trim" } else { "base" };
                     self.place("foundation", site, height, material, Shape::Full);
                 } else {
@@ -48,6 +80,11 @@ impl Construction<'_> {
                 inverted: true,
             };
 
+            let molding = self.plan.layer("shell").pick(
+                Decision::Cornice,
+                0,
+                [corbel, Shape::Slab { upper: true }, Shape::Full],
+            );
             for (index, &site) in front.wall.iter().enumerate() {
                 let projection = step(site, front.outward, 1);
                 let pier = front.bays.iter().any(|bay| bay.start == index)
@@ -78,9 +115,9 @@ impl Construction<'_> {
 
                 if self.plan.complexity > 0 && !pier && eave >= 8 {
                     let band = match brickwork {
-                        0 | 3 => Some((lower_band, "trim")),
-                        1 => Some((spring_line, "wood")),
-                        2 => Some((spring_line, "roof")),
+                        Bond::DarkBase | Bond::MidBand => Some((lower_band, "trim")),
+                        Bond::LightTop => Some((spring_line, "wood")),
+                        Bond::TwoTone => Some((spring_line, "roof")),
                         _ => None,
                     };
                     if let Some((height, material)) = band {
@@ -94,20 +131,19 @@ impl Construction<'_> {
                     }
                 }
 
-                let molding = match cornice_style {
-                    0 => corbel,
-                    1 => Shape::Slab { upper: true },
-                    _ => Shape::Full,
-                };
                 self.place("shell", projection, eave - 1, cornice, molding);
                 if self.plan.profile.spec.gallery && eave >= 11 {
                     self.place("shell", projection, 6, "wood", Shape::Slab { upper: true });
                 }
                 if foundation.enabled && !pier {
                     let plinth = Shape::Slab {
-                        upper: plinth_style >= 2,
+                        upper: matches!(plinth_style, Plinth::Raised | Plinth::RoofLedge),
                     };
-                    let ledge = if plinth_style == 3 { "roof" } else { "trim" };
+                    let ledge = if matches!(plinth_style, Plinth::RoofLedge) {
+                        "roof"
+                    } else {
+                        "trim"
+                    };
                     self.place("foundation", projection, 0, ledge, plinth);
                 }
             }
@@ -118,7 +154,7 @@ impl Construction<'_> {
         for (&site, zone) in self.layout.inside.iter().chain(&self.layout.skin) {
             let mass = &self.layout.masses[zone];
             let top = mass.top(site);
-            if top > 383 {
+            if top >= crate::plan::BUILD_HEIGHT {
                 return Err(format!(
                     "Zone {zone} exceeds the Overworld height. Reduce its pitch."
                 ));
@@ -230,21 +266,26 @@ fn roof_shape(layout: &crate::layout::Layout, mass: &Mass, site: Site) -> Shape 
     }
 }
 
-fn brick_accent(site: Site, height: i32, plinth: i32, eave: i32, pattern: i32) -> Option<bool> {
+fn brick_accent(site: Site, height: i32, plinth: i32, eave: i32, pattern: Bond) -> Option<bool> {
     let lower = height - plinth;
     let upper = eave - height;
     // Stagger the transition courses like a running bond.
     let stagger = (site.0 * 3 + site.1 * 3 + height).rem_euclid(4);
     match pattern {
-        0 if lower < 2 || (lower == 2 && stagger < 3) || (lower == 3 && stagger == 0) => {
+        Bond::DarkBase
+            if lower < 2 || (lower == 2 && stagger < 3) || (lower == 3 && stagger == 0) =>
+        {
             Some(false)
         }
-        1 if upper <= 3 || (upper == 4 && stagger < 2) => Some(true),
-        2 if lower < 2 => Some(false),
-        2 if upper <= 3 => Some(true),
-        3 if height == eave / 2 => Some(false),
-        4 if lower == 0 || upper == 2 => Some(true),
-        _ if (site.0.div_euclid(4) + site.1.div_euclid(4) + height.div_euclid(3) + pattern)
+        Bond::LightTop if upper <= 3 || (upper == 4 && stagger < 2) => Some(true),
+        Bond::TwoTone if lower < 2 => Some(false),
+        Bond::TwoTone if upper <= 3 => Some(true),
+        Bond::MidBand if height == eave / 2 => Some(false),
+        Bond::Pinstripe if lower == 0 || upper == 2 => Some(true),
+        _ if (site.0.div_euclid(4)
+            + site.1.div_euclid(4)
+            + height.div_euclid(3)
+            + pattern as i32)
             .rem_euclid(7)
             == 0 =>
         {

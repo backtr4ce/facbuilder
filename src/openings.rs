@@ -4,6 +4,10 @@ use crate::plan::{Portal, Side, Site, step};
 use crate::variation::Decision;
 use std::collections::BTreeSet;
 
+const ACCENT_INTERVAL: std::ops::RangeInclusive<i32> = 2..=3;
+const WIDTH_ADJUSTMENT: std::ops::RangeInclusive<i32> = -1..=1;
+const COVERAGE_PERCENTILE: std::ops::RangeInclusive<i32> = 0..=99;
+
 struct Entrance<'a> {
     front: &'a Front,
     start: usize,
@@ -118,7 +122,7 @@ fn motif(plan: &crate::plan::Plan, front: &Front, ordinal: usize) -> Motif {
     use Light::*;
     let settings = plan.layer("openings");
     let key = scope(front);
-    let interval = settings.sample(Decision::BayRhythm, key, 2..=3) as usize;
+    let interval = settings.sample(Decision::BayRhythm, key, ACCENT_INTERVAL) as usize;
     let inset = ordinal.min(front.bays.len() - 1 - ordinal);
     let accent = if front.bays.len() == 2 {
         ordinal == 1
@@ -128,21 +132,21 @@ fn motif(plan: &crate::plan::Plan, front: &Front, ordinal: usize) -> Motif {
     let lights = [
         Paired, Arch, Ribbon, Industrial, Fanlight, Arcade, Twin, Transom, Lancet,
     ];
-    let primary = settings.sample(Decision::WindowStyle, key, 0..=8) as usize;
+    let primary = settings.sample(Decision::WindowStyle, key, 0..=lights.len() as i32 - 1) as usize;
     let index = if accent {
         (primary + 3) % lights.len()
     } else {
         primary
     };
     let frames = [Frame::Stone, Frame::Keystone, Frame::Steel, Frame::Timber];
-    let base = settings.sample(Decision::FrameStyle, key, 0..=3) as usize;
+    let base = settings.sample(Decision::FrameStyle, key, 0..=frames.len() as i32 - 1) as usize;
     let frame = if plan.profile.spec.timber && !accent {
         Frame::Timber
     } else {
         frames[(base + usize::from(accent)) % frames.len()]
     };
-    let preferred =
-        plan.profile.spec.window_width + settings.sample(Decision::OpeningWidth, key, -1..=1);
+    let preferred = plan.profile.spec.window_width
+        + settings.sample(Decision::OpeningWidth, key, WIDTH_ADJUSTMENT);
     Motif {
         light: lights[index],
         frame,
@@ -161,15 +165,14 @@ enum Door {
 fn doorway(plan: &crate::plan::Plan, entrance: &Entrance<'_>) -> Door {
     let request = &entrance.request;
     let key = scope(entrance.front).wrapping_add(entrance.start);
-    let draw = plan
-        .layer("openings")
-        .sample(Decision::DoorStyle, key, 0..=2) as usize;
-    match request.kind.as_str() {
-        "Rail" => [Door::Divided, Door::Stepped, Door::Flat][draw],
-        "Freight" => [Door::Stepped, Door::Timber, Door::Divided][draw],
-        "Pedestrian" => [Door::Timber, Door::Flat, Door::Stepped][draw],
-        _ => Door::Service,
-    }
+    let choices = match request.kind.as_str() {
+        "Rail" => [Door::Divided, Door::Stepped, Door::Flat],
+        "Freight" => [Door::Stepped, Door::Timber, Door::Divided],
+        "Pedestrian" => [Door::Timber, Door::Flat, Door::Stepped],
+        _ => return Door::Service,
+    };
+    plan.layer("openings")
+        .pick(Decision::DoorStyle, key, choices)
 }
 
 impl Construction<'_> {
@@ -224,7 +227,7 @@ impl Construction<'_> {
                 let coverage = settings.sample(
                     Decision::Glazing,
                     scope(front).wrapping_add(ordinal),
-                    0..=99,
+                    COVERAGE_PERCENTILE,
                 );
                 if coverage >= settings.amount.clamp(0, 100) {
                     continue;

@@ -31,6 +31,15 @@ pub enum Decision {
 }
 
 impl Layer {
+    pub fn pick<T: Copy, const N: usize>(
+        &self,
+        decision: Decision,
+        scope: usize,
+        options: [T; N],
+    ) -> T {
+        options[self.sample(decision, scope, 0..=N as i32 - 1) as usize]
+    }
+
     pub fn sample(&self, decision: Decision, scope: usize, range: RangeInclusive<i32>) -> i32 {
         let stream = (u128::from(decision as u32) << 64) | scope as u128;
         let mut generator = Pcg64::new(u128::from(self.seed), stream);

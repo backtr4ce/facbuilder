@@ -10,9 +10,83 @@ use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Deserialize)]
 pub struct Catalogue {
+    #[serde(default)]
+    pub optional: BTreeSet<String>,
     pub roles: BTreeMap<String, Vec<String>>,
     pub families: BTreeMap<String, BTreeMap<String, String>>,
     blocks: BTreeMap<String, Item>,
+}
+
+const MIN_TRIM_CONTRAST: f32 = 0.16;
+const MAX_ROOF_LIGHTNESS: f32 = 0.54;
+const SHADE_LIGHTNESS: std::ops::RangeInclusive<f32> = 0.015..=0.14;
+const SHADE_TARGET: f32 = 0.07;
+const MAX_CHROMA_SHIFT: f32 = 0.055;
+
+impl Catalogue {
+    fn enabled(&self, plan: &Plan, name: &str) -> bool {
+        plan.permitted.as_ref().map_or_else(
+            || !self.optional.contains(name),
+            |names| names.contains(name),
+        )
+    }
+
+    fn resolve(&self, plan: &Plan) -> Result<BTreeMap<String, &BTreeMap<String, String>>, String> {
+        let mut palette = BTreeMap::new();
+        // Resolve masonry first so the trim can contrast with its actual lightness.
+        for role in std::iter::once("brick").chain(
+            self.roles
+                .keys()
+                .map(String::as_str)
+                .filter(|r| *r != "brick"),
+        ) {
+            let options: Vec<_> = self.roles[role]
+                .iter()
+                .filter(|id| self.enabled(plan, id))
+                .collect();
+            let Some(&first) = options.first() else {
+                return Err(format!(
+                    "No permitted material for {role}. Enable a compatible family."
+                ));
+            };
+            let selected = if let Some(id) = plan.palette.get(role) {
+                if !options.contains(&id) {
+                    return Err(format!("{id} is not a permitted material for {role}"));
+                }
+                id
+            } else if let Some(seed) = plan.palette_seed {
+                let mut pool = options.clone();
+                match role {
+                    "brick" => {
+                        pool.retain(|id| !id.contains("cracked") && !id.contains("chiseled"))
+                    }
+                    "trim" => {
+                        let wall: &BTreeMap<String, String> = palette["brick"];
+                        let light = self.blocks[&wall["full"]].oklab[0];
+                        let chroma = |id: &String| {
+                            let [_, a, b] = self.blocks[id].oklab;
+                            a.hypot(b)
+                        };
+                        pool.sort_by(|a, b| chroma(a).total_cmp(&chroma(b)));
+                        pool.retain(|id| {
+                            (self.blocks[*id].oklab[0] - light).abs() >= MIN_TRIM_CONTRAST
+                        });
+                    }
+                    "roof" => pool.retain(|id| self.blocks[*id].oklab[0] <= MAX_ROOF_LIGHTNESS),
+                    "wood" => (),
+                    _ => pool.truncate(1),
+                }
+                if pool.is_empty() {
+                    pool = options;
+                }
+                pool[seed as usize % pool.len()]
+            } else {
+                first
+            };
+            palette.insert(role.to_owned(), &self.families[selected]);
+        }
+        Ok(palette)
+    }
 }
 
 #[derive(Deserialize)]
@@ -127,23 +201,11 @@ impl<'a> Construction<'a> {
         layout: &'a Layout,
         catalogue: &'a Catalogue,
     ) -> Result<Self, String> {
-        let mut palette = BTreeMap::new();
-        for (role, choices) in &catalogue.roles {
-            let selected = plan.palette.get(role).unwrap_or(&choices[0]);
-            if !choices.contains(selected) {
-                return Err(format!("{selected} cannot be used for {role}"));
-            }
-            palette.insert(role.clone(), &catalogue.families[selected]);
-        }
-
+        let palette = catalogue.resolve(plan)?;
         let permitted = catalogue
             .families
             .iter()
-            .filter(|(family, _)| {
-                plan.permitted
-                    .as_ref()
-                    .is_none_or(|names| names.contains(*family))
-            })
+            .filter(|(name, _)| catalogue.enabled(plan, name))
             .flat_map(|(_, shapes)| shapes.values().map(String::as_str))
             .collect();
 
@@ -165,6 +227,13 @@ impl<'a> Construction<'a> {
             io_passages: BTreeMap::new(),
             clear_approaches: BTreeSet::new(),
         })
+    }
+
+    pub(crate) fn resolved_palette(&self) -> BTreeMap<String, String> {
+        self.palette
+            .iter()
+            .map(|(role, family)| (role.clone(), family["full"].clone()))
+            .collect()
     }
 
     fn permitted(&self, site: Site) -> bool {
@@ -232,9 +301,9 @@ impl<'a> Construction<'a> {
                     let delta = tone - light;
                     let chroma = (x - a).hypot(y - b);
                     (lighter == (delta > 0.)
-                        && (0.015..=0.14).contains(&delta.abs())
-                        && chroma < 0.055)
-                        .then_some(((delta.abs() - 0.07).abs() + chroma, name))
+                        && SHADE_LIGHTNESS.contains(&delta.abs())
+                        && chroma < MAX_CHROMA_SHIFT)
+                        .then_some(((delta.abs() - SHADE_TARGET).abs() + chroma, name))
                 })
                 .min_by(|a, b| a.0.total_cmp(&b.0))
                 .map_or(primary, |(_, name)| name)
@@ -403,7 +472,8 @@ impl<'a> Construction<'a> {
         });
 
         if let (Some(bottom), Some(top)) = (blocks.first(), blocks.last())
-            && i64::from(top.pos[1]) - i64::from(bottom.pos[1]) >= 384
+            && i64::from(top.pos[1]) - i64::from(bottom.pos[1])
+                >= i64::from(crate::plan::BUILD_HEIGHT)
         {
             return Err("Structure exceeds the 384-block Overworld build range".into());
         }

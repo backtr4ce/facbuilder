@@ -224,7 +224,7 @@ impl Read {
             }
             View::Materials => {
                 let catalogue = CATALOGUE.get().ok_or("Missing catalogue")?;
-                json!({"roles":catalogue.roles,"families":catalogue.families,"profiles":serde_json::from_str::<Value>(include_str!("../../web/profiles.json")).map_err(|e|e.to_string())?["profiles"].as_object().unwrap().keys().collect::<Vec<_>>()})
+                json!({"optional":catalogue.optional,"roles":catalogue.roles,"families":catalogue.families,"profiles":serde_json::from_str::<Value>(include_str!("../../web/profiles.json")).map_err(|e|e.to_string())?["profiles"].as_object().unwrap().keys().collect::<Vec<_>>()})
             }
             View::Cells => page(
                 generate(&document)?.zones.into_iter().filter(|&(x, z, _)| {
@@ -358,12 +358,16 @@ enum Operation {
         complexity: Option<u8>,
         expand: Option<bool>,
         columns: Option<bool>,
-        /// Replace framing settings: style Auto/Beam/Warren/Pratt, material Auto/Timber/Metal/Masonry, spacing, span and depth in blocks. Zero selects defaults.
+        /// Replace framing settings: style Auto/Beam/Warren/Pratt, material Auto/Timber/Metal/Masonry, spacing, span and depth in blocks, spread_footings (3x3 column bases). Zero selects defaults.
         framing: Option<Value>,
         /// Replace chimney settings: size Auto/Compact/Wide, side Auto/North/East/South/West, gap, yard_depth in blocks.
         stacks: Option<Value>,
         /// Detached chimney land as [x,z] cells. Empty restores automatic exterior.
         yard: Option<Vec<[i32; 2]>>,
+        /// Rotate automatic wall, trim, wood and roof colors. Explicit palette roles stay fixed.
+        palette_seed: Option<u32>,
+        /// Allowed family IDs. Include at least one option per role. Optional walls require opt-in.
+        permitted: Option<Vec<String>>,
         /// Map role to a family from read_session materials.
         palette: Option<BTreeMap<String, String>>,
         /// Replace zone settings keyed by numeric zone ID, each with height and roof.
@@ -465,6 +469,8 @@ fn apply(document: &mut Value, operations: Vec<Operation>) -> Result<()> {
                 framing,
                 stacks,
                 yard,
+                palette_seed,
+                permitted,
                 palette,
                 zones,
                 ports,
@@ -504,7 +510,7 @@ fn apply(document: &mut Value, operations: Vec<Operation>) -> Result<()> {
                         plan["palette"][key] = json!(value);
                     }
                 }
-                let fields = json!({"clearance":clearance,"allowance":allowance,"windows":windows,"complexity":complexity,"expand":expand,"columns":columns,"zones":zones,"ports":ports,"excluded":excluded});
+                let fields = json!({"palette_seed":palette_seed,"permitted":permitted,"clearance":clearance,"allowance":allowance,"windows":windows,"complexity":complexity,"expand":expand,"columns":columns,"zones":zones,"ports":ports,"excluded":excluded});
                 for (key, value) in fields.as_object().unwrap() {
                     if !value.is_null() {
                         plan[key] = value.clone()

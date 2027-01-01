@@ -38,6 +38,7 @@ fn workshop() -> Plan {
         columns: false,
         ports: Vec::new(),
         complexity: 1,
+        palette_seed: None,
         palette: BTreeMap::new(),
         permitted: None,
         locked_blocks: BTreeMap::new(),
@@ -606,6 +607,19 @@ fn frame_grid_minimizes_bearings_and_respects_clearance() {
             assert!(posts.contains(&(b.pos[0], b.pos[2])));
         }
     }
+    plan.framing.spread_footings = true;
+    let spread = facbuilder::generate(&plan, &catalogue).unwrap();
+    let pads: BTreeSet<_> = spread
+        .blocks
+        .iter()
+        .filter(|b| b.layer == "supports" && b.pos[1] == 0)
+        .map(|b| (b.pos[0], b.pos[2]))
+        .collect();
+    assert_eq!(pads.len(), posts.len() * 9);
+    for &(x, z) in &pads {
+        assert!(spread.zones.contains(&(x, z, 1)));
+    }
+    plan.framing.spread_footings = false;
     plan.framing.style = Truss::Pratt;
     let pratt = facbuilder::generate(&plan, &catalogue).unwrap();
     assert_ne!(pratt.blocks, design.blocks);
@@ -686,4 +700,59 @@ fn freight_door_headers_vary_without_moving_the_opening() {
         })
         .collect();
     assert_eq!(headers.len(), 3);
+}
+
+#[test]
+fn stack_lips_are_complete_or_flush_in_tight_yards() {
+    let catalogue = serde_json::from_str(include_str!("../public/catalogue.json")).unwrap();
+    let mut plan = workshop();
+    let details = plan.layers.get_mut("details").unwrap();
+    details.beside = true;
+    details.count = Some(1);
+    plan.stacks.size = facbuilder::plan::Shaft::Wide;
+    for (depth, slabs) in [(4, 0), (5, 12)] {
+        plan.yard = (20..25)
+            .flat_map(|x| (0..depth).map(move |z| (x, z)))
+            .collect();
+        let design = facbuilder::generate(&plan, &catalogue).unwrap();
+        assert_eq!(
+            design
+                .blocks
+                .iter()
+                .filter(|b| b.layer == "details"
+                    && b.properties.get("type").is_some_and(|t| t == "top"))
+                .count(),
+            slabs
+        );
+    }
+}
+
+#[test]
+fn permitted_colors_vary_without_changing_positions_or_pinned_roles() {
+    let catalogue: facbuilder::construction::Catalogue =
+        serde_json::from_str(include_str!("../public/catalogue.json")).unwrap();
+    let mut plan = workshop();
+    plan.layers.get_mut("openings").unwrap().amount = 100;
+    plan.permitted = Some(
+        catalogue
+            .families
+            .keys()
+            .filter(|id| !id.contains("sandstone") && !catalogue.optional.contains(*id))
+            .cloned()
+            .collect(),
+    );
+    let fixed = catalogue.roles["wood"][0].clone();
+    plan.palette.insert("wood".into(), fixed.clone());
+    let mut positions = BTreeSet::new();
+    let mut walls = BTreeSet::new();
+    for seed in 0..8 {
+        plan.palette_seed = Some(seed);
+        let design = facbuilder::generate(&plan, &catalogue).unwrap();
+        assert_eq!(design.palette["wood"], fixed);
+        walls.insert(design.palette["brick"].clone());
+        assert!(design.blocks.iter().all(|b| !b.id.contains("sandstone")));
+        positions.insert(design.blocks.iter().map(|b| b.pos).collect::<BTreeSet<_>>());
+    }
+    assert_eq!(positions.len(), 1);
+    assert!(walls.len() >= 4);
 }
