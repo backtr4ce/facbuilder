@@ -28,6 +28,7 @@ export interface Portal {
 }
 
 export interface Design {
+  palette: Record<string, string>;
   blocks: Block[];
   zones: Position[];
   ports: Portal[];
@@ -47,6 +48,7 @@ export interface Layer {
 export interface Plan {
   yard?: Site[];
   framing?: {
+    spread_footings?: boolean;
     material?: string;
     style?: string;
     spacing?: number;
@@ -66,6 +68,7 @@ export interface Plan {
   columns: boolean;
   ports: Portal[];
   complexity: number;
+  palette_seed?: number;
   palette: Record<string, string>;
   edits: Block[];
   permitted?: string[];
@@ -89,7 +92,7 @@ export function initialPlan(): Plan {
     cells,
     excluded: [],
     yard: [],
-    stacks: { yard_depth: 5 },
+    stacks: { yard_depth: 7 },
     zones: {},
     profile: structuredClone(defaultProfile),
     clearance: 8,
@@ -118,6 +121,7 @@ export function initialPlan(): Plan {
       },
     ],
     complexity: 2,
+    palette_seed: 0,
     palette: {},
     edits: [],
   };

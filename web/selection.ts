@@ -1,5 +1,5 @@
 import { action, choice, element, row, toggle } from "./controls";
-import type { Catalogue } from "./materials";
+import { allowedFamilies, familyControls, type Catalogue } from "./materials";
 import { generate, type Block, type Plan, type Position } from "./model";
 import type { Viewport } from "./viewport";
 
@@ -22,6 +22,7 @@ export class Selection {
     private catalogue: Catalogue,
     private plan: () => Plan,
     private update: (edit: Edit) => void,
+    private configure: (edit: Edit) => void,
   ) {
     viewport.onPick = (block, adjacent, extend) => {
       if (!extend || !this.first) this.first = block.pos;
@@ -143,8 +144,7 @@ export class Selection {
     this.viewport.highlight(this.first, this.last);
     const panel = element("inspector");
     panel.hidden = false;
-    const families =
-      this.plan().permitted ?? Object.keys(this.catalogue.families);
+    const families = allowedFamilies(this.catalogue, this.plan());
     const options = families.flatMap((name) =>
       Object.values(this.catalogue.families[name]),
     );
@@ -163,6 +163,31 @@ export class Selection {
         this.material = material;
         this.panel();
       }),
+    );
+
+    const familyNames = Object.keys(this.catalogue.families).filter((name) =>
+      Object.values(this.catalogue.families[name]).includes(this.selected!.id),
+    );
+    const group = document.createElement("details");
+    const summary = document.createElement("summary");
+    summary.textContent = "Building materials";
+    const related = new Set(
+      Object.values(this.catalogue.roles)
+        .filter((names) => names.some((name) => familyNames.includes(name)))
+        .flat(),
+    );
+    group.append(
+      summary,
+      familyControls(
+        this.catalogue,
+        this.plan(),
+        this.configure,
+        [...related].filter((name) => !familyNames.includes(name)),
+      ),
+    );
+    panel.append(
+      familyControls(this.catalogue, this.plan(), this.configure, familyNames),
+      group,
     );
 
     const apply = action("Apply replacement", () =>

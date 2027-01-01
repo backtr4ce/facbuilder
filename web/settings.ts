@@ -230,9 +230,25 @@ export function settings(editor: Editor, update: Update, preview?: Block[]) {
             (draft.framing ??= {}).span = span;
           }),
         ),
+        toggle(
+          "Spread footings (3 × 3)",
+          plan.framing?.spread_footings ?? false,
+          (enabled) => {
+            update((draft) => {
+              const framing = (draft.framing ??= {});
+              framing.spread_footings = enabled;
+              if (enabled) {
+                draft.columns = true;
+                framing.span ||= draft.profile.bay_width;
+              }
+            });
+          },
+        ),
         toggle("Allow columns inside", plan.columns, (enabled) => {
           update((draft) => {
             draft.columns = enabled;
+            if (!enabled && draft.framing)
+              draft.framing.spread_footings = false;
           });
         }),
       );

@@ -366,3 +366,16 @@ input[type="range"] {
   font-family: monospace;
   margin-bottom: 10px;
 }
+
+#family-search {
+  width: 100%;
+}
+#permitted,
+#inspector details {
+  max-height: 18rem;
+  overflow: auto;
+}
+#permitted .toggle,
+#inspector .toggle {
+  overflow-wrap: anywhere;
+}

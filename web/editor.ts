@@ -130,6 +130,9 @@ export function nextSeed(layer: string, seed: number) {
 
 function advance(current: Plan) {
   const plan = structuredClone(current);
+  if (!plan.layers.shell.locked && !plan.locked_blocks?.shell) {
+    plan.palette_seed = ((plan.palette_seed ?? 0) + 1) >>> 0;
+  }
   for (const [key, settings] of Object.entries(plan.layers)) {
     if (!settings.locked && !plan.locked_blocks?.[key])
       settings.seed = nextSeed(key, settings.seed);

@@ -15,7 +15,13 @@ const editor = new Editor();
 const drawing = new Drawing(() => editor.plan, configure);
 const planView = element("plan");
 const viewport = new Viewport(element("view"));
-const selection = new Selection(viewport, catalogue, () => editor.plan, update);
+const selection = new Selection(
+  viewport,
+  catalogue,
+  () => editor.plan,
+  update,
+  configure,
+);
 const cut = element<HTMLInputElement>("cut");
 const slice = element<HTMLInputElement>("slice");
 const notice = element("notice");
@@ -42,7 +48,7 @@ function configure(change: (draft: Plan) => void) {
 function controls() {
   undo.disabled = !editor.canUndo;
   redo.disabled = !editor.canRedo;
-  materials(catalogue, editor.plan, configure);
+  materials(catalogue, editor.plan, configure, displayed?.palette);
   settings(
     editor,
     configure,

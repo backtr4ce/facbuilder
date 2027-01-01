@@ -203,6 +203,32 @@ material. Different materials can leave reusable offcuts. Bulk and detail
 tiers are selection heuristics. Conditional recipes, unsupported processes
 and probabilistic drops cannot establish a supply route on their own.
 
+## Wall colors and material availability
+
+Click a placed block in 3D and clear its family checkbox to regenerate
+without that family throughout the building. Open **Building materials**
+in the inspector to re-enable related families. The last available option
+for a required role stays enabled. Locked blocks and manual edits stay
+intact. Resolve any conflicts they cause before retrying the change.
+
+To remove all sandstone variants, open **Materials & costs → Permitted
+families**, search for `sandstone` and choose **Disable matches**. The
+restriction also covers window frames, slabs, stairs and masonry shading.
+Search by mod namespace to review materials from one mod. A dagger marks
+opaque wall materials with unverified supply. They start disabled. Enable
+them explicitly if the installed pack makes them available.
+
+**Next color palette** cycles automatic walls, trim, roof and wood while
+keeping the layout. Pick a specific family in a role dropdown to keep it
+fixed, or select **Auto** to vary it again. New alternatives also rotate
+colors when masonry is unlocked. Saved projects without a palette seed
+keep their original selection rule until a new palette is requested.
+
+MCP agents can inspect `read_session` with `view: "materials"` and use
+`configure` with `palette_seed`, `palette` or `permitted`. The last field
+replaces the complete list of enabled families. When starting from the
+default set, subtract `optional` from the catalogue family keys first.
+
 ## Profile snapshots and alternatives
 
 Edit `web/profiles.json` to add a profile. Match the key to its name. Schema
@@ -239,6 +265,13 @@ and three four-block spans. A disallowed column or insufficient space
 above the clearance can prevent generation. The editor keeps the last
 accepted settings and shows the conflict.
 
+**Spread footings** enables interior columns and sets a span from the
+profile bay width if needed. Each intermediate column gets a 3 × 3 base
+with sloped edges and slab corners at floor level. The planner checks
+that the entire base fits within its zone. Short spans with no columns
+need no footings. Set `framing.spread_footings` in MCP with columns
+enabled and a positive maximum span.
+
 The planner covers continuous rows with frame lines using the earliest
 ending interval first. It splits cross sections at gaps and distributes
 the minimum number of intermediate bearings evenly. Auto can omit low
@@ -250,12 +283,14 @@ Use **Draw plan → Exterior** to mark detached chimney land in blue. This
 does not add usable floor or expand the wall allowance. Enclosed courtyards,
 interior cells, walls, exclusions and occupied ground are unavailable.
 Erase the blue cells or choose **Use automatic exterior** to restore the
-automatic band. New plans use five blocks measured from the interior.
+automatic band. New plans use seven blocks measured from the interior.
 Older projects inherit wall allowance until an exterior depth is set.
 
 Under **Chimneys**, choose **Beside building**. Compact shafts occupy 1 × 1,
 wide shafts require a clear 3 × 3, and Auto can use either. The gap counts
-empty blocks between shaft bodies. A selected compass side restricts the
+empty blocks between shaft bodies. A projecting cap needs an extra
+course of land around the shaft on all four sides. Tight sites use a
+flush cap. A selected compass side restricts the
 yard beyond that outer wall. North is negative Z and east is positive X.
 Placement retries from different directions when the first layout fails.
 A placement error describes what the generator could fit, without proving

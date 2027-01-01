@@ -59,7 +59,7 @@ try {
   await depth.press("Tab");
   await idle();
   assert.match(await page.locator("#notice").innerText(), /chimneys/);
-  assert.equal(await depth.inputValue(), "5");
+  assert.equal(await depth.inputValue(), "7");
   await page.locator("#mode").click();
   await page.getByRole("button", { name: "Exterior", exact: true }).click();
   const canvas = await page.locator("#drawing").boundingBox();

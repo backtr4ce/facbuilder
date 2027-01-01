@@ -1,4 +1,4 @@
-import { choice, element, row, toggle } from "./controls";
+import { action, choice, element, row, toggle } from "./controls";
 import type { Block, Plan } from "./model";
 
 interface Production {
@@ -8,6 +8,7 @@ interface Production {
 }
 
 export interface Catalogue {
+  optional?: string[];
   supply: Record<string, Production>;
   roles: Record<string, string[]>;
   families: Record<string, Record<string, string>>;
@@ -86,52 +87,120 @@ export function quantities(blocks: Block[], catalogue: Catalogue) {
   );
 }
 
+type Configure = (change: (draft: Plan) => void) => void;
+
+export function allowedFamilies(catalogue: Catalogue, plan: Plan) {
+  const optional = new Set(catalogue.optional);
+  return (
+    plan.permitted ??
+    Object.keys(catalogue.families).filter((name) => !optional.has(name))
+  ).filter((name) => Object.hasOwn(catalogue.families, name));
+}
+
+export function familyControls(
+  catalogue: Catalogue,
+  plan: Plan,
+  update: Configure,
+  names: string[],
+  bulk = false,
+) {
+  const container = document.createElement("div");
+  const permitted = new Set(allowedFamilies(catalogue, plan));
+  const optional = new Set(catalogue.optional);
+  const groups = Object.values(catalogue.roles).map((ids) =>
+    ids.filter((id) => permitted.has(id)),
+  );
+  function set(ids: string[], enabled: boolean) {
+    update((draft) => {
+      const next = new Set(permitted);
+      for (const id of ids) {
+        if (enabled) next.add(id);
+        else next.delete(id);
+      }
+      draft.permitted = [...next];
+      for (const [role, id] of Object.entries(draft.palette)) {
+        if (!next.has(id)) delete draft.palette[role];
+      }
+    });
+  }
+  const matches = new Set(names);
+  if (bulk && names.length) {
+    const disable = action("Disable matches", () => set(names, false));
+    disable.disabled = groups.some((group) =>
+      group.every((id) => matches.has(id)),
+    );
+    container.append(
+      row(
+        disable,
+        action("Enable matches", () => set(names, true)),
+      ),
+    );
+  }
+  for (const name of names) {
+    const control = toggle(
+      name + (optional.has(name) ? " †" : ""),
+      permitted.has(name),
+      (enabled) => set([name], enabled),
+    );
+    control.title = "Allow this family throughout the building";
+    control.querySelector("input")!.disabled = groups.some(
+      (group) => group.length === 1 && group[0] === name,
+    );
+    container.append(control);
+  }
+  return container;
+}
+
 export function materials(
   catalogue: Catalogue,
   plan: Plan,
-  update: (change: (draft: Plan) => void) => void,
+  update: Configure,
+  resolved?: Record<string, string>,
 ) {
   const palette = element("palette");
-  const permission = element("permitted");
-  palette.replaceChildren();
-  permission.replaceChildren();
-  const permitted = plan.permitted ?? Object.keys(catalogue.families);
-
-  for (const [role, options] of Object.entries(catalogue.roles)) {
-    const available = options.filter((option) => permitted.includes(option));
-    const selected = plan.palette[role] ?? options[0];
-    palette.append(
-      choice(role, available, selected, (value) => {
-        update((draft) => {
-          draft.palette[role] = value;
-        });
-      }),
-    );
-  }
-
-  for (const name of Object.keys(catalogue.families)) {
-    const allowed = permitted.includes(name);
-    const control = toggle(name, allowed, (enabled) => {
+  const permitted = new Set(allowedFamilies(catalogue, plan));
+  const hint = document.createElement("p");
+  hint.textContent =
+    "Manual choices stay fixed. Choose Auto to vary a material again.";
+  palette.replaceChildren(
+    action("Next color palette", () =>
       update((draft) => {
-        const next = enabled
-          ? [...permitted, name]
-          : permitted.filter((item) => item !== name);
-        draft.permitted = next;
-        for (const [role, options] of Object.entries(catalogue.roles)) {
-          const current = draft.palette[role] ?? options[0];
-          if (!next.includes(current)) {
-            draft.palette[role] = options.find((option) =>
-              next.includes(option),
-            )!;
-          }
-        }
-      });
-    });
-    const required = Object.values(catalogue.roles).some((choices) => {
-      const available = choices.filter((choice) => permitted.includes(choice));
-      return available.length === 1 && available[0] === name;
-    });
-    control.querySelector("input")!.disabled = required;
-    permission.append(control);
+        draft.palette_seed = ((draft.palette_seed ?? 0) + 1) >>> 0;
+      }),
+    ),
+    hint,
+  );
+  for (const [role, options] of Object.entries(catalogue.roles)) {
+    const available = options.filter((name) => permitted.has(name));
+    const control = choice(
+      role === "brick" ? "Walls" : role,
+      ["", ...available],
+      plan.palette[role] ?? "",
+      (value) => {
+        update((draft) => {
+          if (value) draft.palette[role] = value;
+          else delete draft.palette[role];
+        });
+      },
+    );
+    const current = resolved?.[role] ?? available[0];
+    control.querySelector("option")!.textContent = plan.palette[role]
+      ? "Auto"
+      : "Auto · " + current?.replaceAll("_", " ");
+    palette.append(control);
   }
+  const search = element<HTMLInputElement>("family-search");
+  const render = () => {
+    const term = search.value.trim().toLowerCase().replaceAll(" ", "_");
+    const names = Object.keys(catalogue.families).filter((name) =>
+      name.includes(term),
+    );
+    element("permitted").replaceChildren(
+      names.length
+        ? familyControls(catalogue, plan, update, names, !!term)
+        : "No matching families",
+    );
+  };
+  search.oninput = render;
+  render();
 }
