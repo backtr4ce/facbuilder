@@ -50,17 +50,18 @@ assert.equal(created.isError, false);
 const { design_code: code, summary } = created.structuredContent;
 assert(summary.blocks > 100);
 assert.equal(summary.connections.length, 1);
-for (const prefix of [
-  "create:cut_deepslate_brick",
-  "create:cut_limestone_brick",
-  "createdeco:",
-  "dndecor:",
-]) {
+const catalogue = await (
+  await fetch("http://127.0.0.1:8147/catalogue.json")
+).json();
+for (const role of ["roof", "trim", "brick", "glass"]) {
+  const options = catalogue.roles[role].flatMap((name) =>
+    Object.values(catalogue.families[name]),
+  );
   assert(
     Object.keys(summary.materials).some((material) =>
-      material.startsWith(prefix),
+      options.includes(material),
     ),
-    `Generated design is missing ${prefix}`,
+    `Missing ${role}`,
   );
 }
 

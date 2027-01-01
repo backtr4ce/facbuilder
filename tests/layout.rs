@@ -119,7 +119,7 @@ fn placement_checks_the_final_result_after_manual_edits() {
         },
     );
     let blocks = building.finish().unwrap();
-    assert_eq!(blocks[0].id, "create:cut_deepslate_brick_stairs");
+    assert_eq!(blocks[0].id, default_material("roof", "stairs"));
     assert_eq!(blocks[0].properties["facing"], "east");
 
     plan.edits.push(Block {
@@ -195,7 +195,7 @@ fn freight_portal_interrupts_bays_and_preserves_a_clear_approach() {
     assert!(
         blocks
             .iter()
-            .any(|block| block.id == "createdeco:iron_window")
+            .any(|block| block.id == default_material("glass", "full"))
     );
     assert!(blocks.iter().any(|block| block.pos == [0, 5, -1]));
 }
@@ -409,7 +409,9 @@ fn seeded_window_patterns_vary_with_a_fixed_shell() {
             result
                 .blocks
                 .into_iter()
-                .filter(|block| block.layer == "openings" && block.id == "createdeco:iron_window")
+                .filter(|block| {
+                    block.layer == "openings" && block.id == default_material("glass", "full")
+                })
                 .map(|block| block.pos)
                 .collect()
         })
@@ -503,4 +505,12 @@ fn closely_spaced_chimneys_keep_every_roof_coordinate_in_the_roof_layer() {
             .collect::<BTreeSet<_>>()
     };
     assert_eq!(roof_coordinates(&with), roof_coordinates(&without));
+}
+
+fn default_material(role: &str, shape: &str) -> String {
+    static INDEX: std::sync::LazyLock<serde_json::Value> = std::sync::LazyLock::new(|| {
+        serde_json::from_str(include_str!("../public/catalogue.json")).unwrap()
+    });
+    let name = INDEX["roles"][role][0].as_str().unwrap();
+    INDEX["families"][name][shape].as_str().unwrap().to_owned()
 }

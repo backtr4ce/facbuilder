@@ -86,14 +86,11 @@ try {
   assert(await page.locator("#export").isEnabled());
   await page.screenshot({ path: "/tmp/alternative.png" });
   await page.locator("#materials > summary").click();
-  await page
-    .locator("#palette select")
-    .first()
-    .selectOption("createdeco:umber_bricks");
+  const palette = page.locator("#palette select").first();
+  const [alternative] = await palette.selectOption({ index: 1 });
   await settle();
-  assert.match(
-    await page.locator("#requirements").innerText(),
-    /createdeco:umber_bricks/,
+  assert(
+    (await page.locator("#requirements").innerText()).includes(alternative),
   );
   assert.equal(
     await page.locator("#alternative-position").innerText(),
