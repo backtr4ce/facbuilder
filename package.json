@@ -15,7 +15,6 @@
     "typescript": "7.1.2"
   },
   "private": true,
-  "packageManager": "npm@12.2.3",
   "scripts": {
     "build": "tsc && node web/build.mjs && tailwindcss -i web/studio.css -o public/studio.css",
     "package": "node scripts/package.mjs",
