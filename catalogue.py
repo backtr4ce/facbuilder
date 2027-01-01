@@ -9,7 +9,25 @@ from zipfile import ZIP_DEFLATED, BadZipFile, ZipFile, ZipInfo
 
 from appearance import classify, contact_sheet
 from assets import Resources, location
-from production import analyze, members
+from production import SCARCE, analyze, members
+
+MIN_OPAQUE = 0.97
+TARGET_LIGHTNESS = {"roof": 0.32, "trim": 0.78, "base": 0.45, "wood": 0.4}
+DEFAULT_LIGHTNESS = 0.55
+MASONRY = {
+    "brick",
+    "bricks",
+    "tiles",
+    "concrete",
+    "terracotta",
+    "calcite",
+    "scoria",
+    "tuff",
+    "limestone",
+    "granite",
+    "diorite",
+    "andesite",
+}
 
 
 def geometry(name: str, state: dict, cube: bool) -> str:
@@ -36,24 +54,19 @@ def geometry(name: str, state: dict, cube: bool) -> str:
 
 def categories(name: str, tags: list[str]) -> list[str]:
     words = set(name.split(":")[1].split("_"))
-    words.update(tag.split(":")[1] for tag in tags)
+    words.update(tag.split(":")[-1].split("/")[-1] for tag in tags)
     result = []
-    if words & {
-        "bricks",
-        "tiles",
+    if "powder" in words:
+        return result
+    if words & MASONRY or words & {
         "stone",
         "blackstone",
         "sandstone",
-        "andesite",
         "deepslate",
         "basalt",
-        "tuff",
-        "granite",
-        "diorite",
-        "limestone",
     }:
         result.extend(["base", "floor", "trim", "pillar", "roof", "chimney"])
-        if "bricks" in words:
+        if words & MASONRY:
             result.append("brick")
     if words & {"planks", "timber"}:
         result.extend(["wood", "partition", "floor", "pillar"])
@@ -88,7 +101,7 @@ def families_for(blocks: dict) -> dict[str, dict[str, str]]:
                 and (
                     v["textures"] == b["textures"]
                     or (
-                        name in v["production"]["chain"]
+                        name in v["production"].get("chain", [])
                         and set(v["textures"]) & set(b["textures"])
                     )
                 )
@@ -118,11 +131,11 @@ def select(blocks: dict, families: dict) -> dict[str, list[str]]:
                 continue
             if b["production"]["tier"] != "bulk" and role != "grille":
                 continue
-            if b["opacity"] < 0.97 and role not in ("glass", "frame", "grille"):
+            if b["opacity"] < MIN_OPAQUE and role not in ("glass", "frame", "grille"):
                 continue
             roles[role].append(name)
     for role, names in roles.items():
-        target = {"roof": 0.32, "trim": 0.78, "base": 0.45, "wood": 0.4}.get(role, 0.55)
+        target = TARGET_LIGHTNESS.get(role, DEFAULT_LIGHTNESS)
         if role == "glass":
             names.sort(
                 key=lambda n: (blocks[n]["opacity"], not blocks[n]["neutral"], n)
@@ -136,10 +149,24 @@ def select(blocks: dict, families: dict) -> dict[str, list[str]]:
                 n,
             )
         )
+    if "brick" in roles:
+        roles["brick"].sort(key=lambda name: "brick" not in name)
     # Dense neutral stone can substitute for metal on bulk structural members.
     if not roles["iron"]:
         roles["iron"] = [n for n in roles["base"] if blocks[n]["neutral"]]
     return roles
+
+
+def optional_walls(blocks: dict, families: dict) -> list[str]:
+    """Offer opaque masonry with unverified supply only by explicit opt-in."""
+    return sorted(
+        name
+        for name in families
+        if "brick" in blocks[name]["categories"]
+        and blocks[name]["opacity"] >= MIN_OPAQUE
+        and blocks[name]["production"]["tier"] == "unknown"
+        and not any(term in name for term in SCARCE)
+    )
 
 
 def build_catalogue(jars: list[Path], output: Path):
@@ -205,6 +232,9 @@ def build_catalogue(jars: list[Path], output: Path):
         for key in ("brick", "base", "trim", "roof", "iron", "wood", "glass", "grille")
         if categories_map[key]
     }
+    optional = optional_walls(blocks, families)
+    if "brick" in roles:
+        roles["brick"] = [*roles["brick"], *optional]
     families = {
         name: families[name]
         for name in sorted(families)
@@ -226,6 +256,7 @@ def build_catalogue(jars: list[Path], output: Path):
             r.errors[root] = "source references unavailable"
     catalogue = {
         "roles": roles,
+        "optional": optional,
         "supply": {name: entry.report() for name, entry in supply.items()},
         "families": families,
         "blocks": blocks,

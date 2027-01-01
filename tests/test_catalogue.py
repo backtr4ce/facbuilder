@@ -138,3 +138,27 @@ class CatalogueTests(unittest.TestCase):
         supply, _, unknown = analyze(recipes, {}, {base, weathered})
         self.assertNotIn("cut", supply)
         self.assertIn("storage", unknown)
+
+    def test_unverified_mod_masonry_requires_opt_in(self):
+        from catalogue import categories, optional_walls
+
+        names = [
+            "create:small_calcite_bricks",
+            "createdeco:blue_bricks",
+            "decor:cut_slag_concrete",
+            "decor:diamond_bricks",
+            "minecraft:blue_concrete_powder",
+            "test:transparent_bricks",
+        ]
+        blocks = {
+            name: {
+                "categories": categories(name, []),
+                "opacity": 0.5 if "transparent" in name else 1,
+                "production": {"tier": "unknown"},
+            }
+            for name in names
+        }
+        self.assertEqual(
+            optional_walls(blocks, dict.fromkeys(names)), sorted(names[:3])
+        )
+        self.assertIn("brick", categories("test:umber", ["c:storage_blocks/bricks"]))
